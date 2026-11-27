@@ -8,13 +8,15 @@ the whole burst as one document you can **re-emit** in different formats. Built 
 
 1. **Capture** — forward/send a burst of messages (albums included). botspot's
    `message_aggregator` debounces them into one ordered document.
-2. **Pick a format** — the bot replies with an inline keyboard.
+2. **Get the post** — by default the bot sends it straight back (`app/post.py`), with the
+   other formats as buttons under it. `/settings` → "(none — always ask)" brings the menu back.
 3. **Get the artifact** — a file or a published link comes back.
 
 ### Formats
 
 | Format | Media | Output |
 |---|---|---|
+| ✈️ Telegram post (default) | **resent as is** | the chat as one post: original order, photos as an album with the text as caption, video notes / voice in place; ✂️ *Fit into one post* (AI) when text > 1024 under photos |
 | 📝 Markdown | reference | `.md` file (entities → bold/italic/links/code) |
 | 🌐 HTML | **inline** (data URIs) | self-contained `.html` file |
 | 📄 Plaintext | mention or drop | `.txt` file |

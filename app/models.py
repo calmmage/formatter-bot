@@ -47,7 +47,8 @@ class CapturedDoc(BaseModel):
     user_id: int
     created_at: datetime
     blocks: List[Block] = Field(default_factory=list)
-    title_override: Optional[str] = None  # LLM-generated title, set on demand
+    title_override: Optional[str] = None  # title the user asked for (🏷 Title button)
+    auto_title: Optional[str] = None  # cheap generated title for files / Telegraph, never the post
 
     @property
     def n_media(self) -> int:
@@ -66,8 +67,8 @@ class CapturedDoc(BaseModel):
 
     @property
     def display_title(self) -> str:
-        """Preferred title: the LLM-generated one if present, else the heuristic."""
-        return self.title_override or self.title
+        """Preferred title: the user-requested one, then the auto one, else the heuristic."""
+        return self.title_override or self.auto_title or self.title
 
     @property
     def text_excerpt(self) -> str:

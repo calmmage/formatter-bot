@@ -69,7 +69,9 @@ def _sender_name(message: Message) -> Optional[str]:
 
 def capture_batch(messages: List[Message]) -> CapturedDoc:
     blocks: List[Block] = []
-    for m in messages:
+    # Forwarded messages share one `date` (the forward time), so a time-ordered batch can come
+    # back shuffled within the same second. message_id is the order they were sent in.
+    for m in sorted(messages, key=lambda m: m.message_id):
         media = [item for att in get_message_attachments(m) if (item := _media_item(att))]
         blocks.append(
             Block(

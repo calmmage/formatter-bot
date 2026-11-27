@@ -1,7 +1,8 @@
-"""Regression: choosing "Split into messages" must not attach the text as a file.
+"""Telegram post layout, from Sasha's feedback (27 Nov 2026).
 
-send_safe's default (send_long_messages_as_files=True) turns anything over 4096
-chars into a timestamped .txt. The overflow menu's split choice has to bypass that.
+He forwarded text + a video note + photos and got: "didn't fit", the video note and the text in
+the wrong order, and the photos as a separate message. These pin the new behaviour: source
+order, text under its album when it fits, no questions, nothing dropped.
 """
 
 import asyncio
@@ -9,98 +10,208 @@ import datetime
 from types import SimpleNamespace
 
 from app.models import Block, CapturedDoc, MediaItem, MediaKind
-from app.post import send_as_post
+from app.post import CAPTION_LIMIT, MESSAGE_LIMIT, plan_compact, plan_post, send_plan
+from app.renderers.post import visible_len
 
-LONG = "word " * 1200  # 6000 chars, over both the 1024 caption cap and the 4096 message cap
+BASE = datetime.datetime(2026, 11, 27, 19, 18)
+
+
+def _b(i, text=None, *media, sender="Саша"):
+    return Block(
+        message_id=i,
+        ts=BASE,
+        sender=sender,
+        text_html=text,
+        text_plain=text,
+        media=[MediaItem(kind=k, file_id=f"{k.value}{i}") for k in media],
+    )
+
+
+def _doc(*blocks):
+    return CapturedDoc(user_id=1, created_at=BASE, blocks=list(blocks))
+
+
+def _shape(plan):
+    out = []
+    for op in plan.ops:
+        if op.kind == "text":
+            out.append("text")
+        else:
+            kinds = "+".join(m.kind.value for m in op.items)
+            out.append(f"{kinds}{'|cap' if op.caption else ''}")
+    return out
+
+
+def test_text_and_photos_become_one_album_with_caption():
+    doc = _doc(
+        _b(1, "подарите своей женщине"),
+        _b(2, "миссия NASA на Титан"),
+        _b(3, None, MediaKind.photo),
+        _b(4, None, MediaKind.photo),
+    )
+    plan = plan_post(doc)
+    assert _shape(plan) == ["photo+photo|cap"]
+    assert not plan.overflow
+    assert "<b>Саша</b>:\nподарите своей женщине\nмиссия NASA на Титан" == plan.ops[0].caption
+
+
+def test_video_note_keeps_its_place_between_texts():
+    doc = _doc(
+        _b(1, "смотри"),
+        _b(2, None, MediaKind.video_note),
+        _b(3, "вот билеты"),
+        _b(4, None, MediaKind.photo),
+        _b(5, None, MediaKind.photo),
+    )
+    plan = plan_post(doc)
+    assert _shape(plan) == ["text", "video_note", "photo+photo|cap"]
+    assert "смотри" in plan.ops[0].text
+    assert "вот билеты" in plan.ops[2].caption
+
+
+def test_no_auto_title_in_post():
+    doc = _doc(_b(1, "first line"), _b(2, None, MediaKind.photo))
+    doc.auto_title = "Generated Title"
+    plan = plan_post(doc)
+    assert "Generated Title" not in plan.ops[0].caption
+
+
+def test_user_title_is_kept():
+    doc = _doc(_b(1, "first line"), _b(2, None, MediaKind.photo))
+    doc.title_override = "My Title"
+    assert plan_post(doc).ops[0].caption.startswith("<b>My Title</b>")
+
+
+def test_caption_length_counts_visible_text_not_tags():
+    # ~1000 visible chars with a long hidden link: fits, though the HTML is much longer.
+    text = "a" * 990 + ' <a href="https://example.com/' + "x" * 300 + '">link</a>'
+    doc = _doc(_b(1, text, MediaKind.photo, sender=None))
+    plan = plan_post(doc)
+    assert _shape(plan) == ["photo|cap"]
+    assert visible_len(plan.ops[0].caption) <= CAPTION_LIMIT
+
+
+def test_long_text_goes_next_to_album_in_source_order_without_asking():
+    long = "слово " * 300  # 1800 chars
+    text_first = plan_post(_doc(_b(1, long), _b(2, None, MediaKind.photo)))
+    assert _shape(text_first) == ["text", "photo"]
+    assert text_first.overflow and text_first.text_len > CAPTION_LIMIT
+
+    photo_first = plan_post(_doc(_b(1, long, MediaKind.photo)))
+    assert _shape(photo_first) == ["photo", "text"]
+
+
+def test_very_long_text_is_split_between_messages():
+    blocks = [_b(i, f"{i} " + "x" * 900) for i in range(1, 11)]  # ~9000 chars
+    plan = plan_post(_doc(*blocks))
+    assert all(op.kind == "text" for op in plan.ops)
+    assert len(plan.ops) == 3
+    assert all(visible_len(op.text) <= MESSAGE_LIMIT for op in plan.ops)
+    joined = "\n".join(op.text for op in plan.ops)
+    assert all(f"{i} " in joined for i in range(1, 11))
+
+
+def test_more_than_ten_photos_are_all_sent():
+    blocks = [_b(1, "альбом")] + [_b(i, None, MediaKind.photo) for i in range(2, 15)]
+    plan = plan_post(_doc(*blocks))
+    assert sum(len(op.items) for op in plan.ops) == 13
+    assert all(len(op.items) <= 10 for op in plan.ops)
+
+
+def test_voice_keeps_its_caption_when_it_fits():
+    plan = plan_post(_doc(_b(1, "послушай", MediaKind.voice)))
+    assert _shape(plan) == ["voice|cap"]
+
+
+def test_compact_plan_is_one_album_with_loose_items_on_their_side():
+    doc = _doc(
+        _b(1, None, MediaKind.video_note),
+        _b(2, "текст " * 300),
+        _b(3, None, MediaKind.photo),
+        _b(4, None, MediaKind.photo),
+        _b(5, None, MediaKind.voice),
+    )
+    plan = plan_compact(doc, "<b>Саша</b>: коротко")
+    assert _shape(plan) == ["video_note", "photo+photo|cap", "voice"]
 
 
 class _Bot:
     def __init__(self):
-        self.messages: list[str] = []
-        self.documents: list[str] = []
-        self.photos: list[str] = []
+        self.calls = []
 
-    async def send_message(self, chat_id, text, **kwargs):
-        self.messages.append(text)
-        assert kwargs.get("parse_mode") is None
+    async def send_message(self, chat_id, text, **kw):
+        self.calls.append(("message", text, kw.get("parse_mode")))
 
-    async def send_document(self, chat_id, document, **kwargs):
-        name = getattr(document, "filename", None) or "document"
-        self.documents.append(name)
+    async def send_photo(self, chat_id, file_id, **kw):
+        self.calls.append(("photo", file_id, kw.get("caption")))
 
-    async def send_photo(self, chat_id, file_id, **kwargs):
-        self.photos.append(file_id)
+    async def send_video_note(self, chat_id, file_id, **kw):
+        self.calls.append(("video_note", file_id, None))
 
-    async def send_media_group(self, chat_id, media, **kwargs):
-        raise AssertionError("single photo should not go out as an album")
+    async def send_media_group(self, chat_id, media, **kw):
+        self.calls.append(("album", [m.media for m in media], media[0].caption))
 
-
-def _doc(*, with_photo: bool) -> CapturedDoc:
-    base = datetime.datetime(2026, 10, 11, 15, 21)
-    media = [MediaItem(kind=MediaKind.photo, file_id="PHOTO")] if with_photo else []
-    return CapturedDoc(
-        user_id=1,
-        created_at=base,
-        blocks=[
-            Block(
-                message_id=1,
-                ts=base,
-                sender="Alice",
-                text_plain=LONG,
-                text_html=LONG,
-                media=media,
-            )
-        ],
-    )
+    async def send_document(self, *a, **kw):
+        raise AssertionError("a post never turns into a file")
 
 
-def _run(choice: str, *, with_photo: bool):
+def test_send_plan_sends_in_order_and_never_a_file():
+    import app.post as post
+
     bot = _Bot()
-    sent_safe: list[str] = []
-
-    async def ask_user_choice(*args, **kwargs):
-        return choice
-
-    async def send_safe(chat_id, text, **kwargs):
-        sent_safe.append(text)
-        return SimpleNamespace()
-
-    async def go():
-        import app.post as post
-
-        post.ask_user_choice = ask_user_choice
-        post.get_bot = lambda: bot
-        post.send_safe = send_safe
-        message = SimpleNamespace(chat=SimpleNamespace(id=42))
-        await send_as_post(message, _doc(with_photo=with_photo), {}, state=None)
-
-    asyncio.run(go())
-    return bot, sent_safe
+    post.get_bot = lambda: bot
+    doc = _doc(_b(1, "смотри"), _b(2, None, MediaKind.video_note), _b(3, "билеты"),
+               _b(4, None, MediaKind.photo), _b(5, None, MediaKind.photo))
+    asyncio.run(send_plan(42, plan_post(doc)))
+    assert [c[0] for c in bot.calls] == ["message", "video_note", "album"]
+    assert "билеты" in bot.calls[2][2]
 
 
-def test_split_with_media_sends_chunks_not_a_file():
-    bot, sent_safe = _run("split", with_photo=True)
-
-    assert bot.photos == ["PHOTO"]
-    assert bot.documents == []
-    assert sent_safe == []
-    assert len(bot.messages) >= 2
-    assert all(len(part) <= 4096 for part in bot.messages)
-    assert LONG[:100] in "\n".join(bot.messages)
+# --- ✂️ Fit into one post ---
 
 
-def test_split_without_media_sends_chunks_not_a_file():
-    bot, sent_safe = _run("split", with_photo=False)
+def test_compress_keeps_links_and_bolds_senders(monkeypatch):
+    import app.compress as compress
 
-    assert bot.documents == []
-    assert sent_safe == []
-    assert len(bot.messages) >= 2
-    assert all(len(part) <= 4096 for part in bot.messages)
+    doc = _doc(
+        _b(1, 'Записаться <a href="https://science.nasa.gov/dragonfly/?a=1&b=2">тут</a>, бесплатно'),
+        _b(2, "круто", sender="Костя"),
+    )
+    src = compress.source_text(doc)
+    assert "[тут](https://science.nasa.gov/dragonfly/?a=1&b=2)" in src
+
+    async def fake_llm(prompt, **kw):
+        assert "free or paid" in prompt
+        return "Саша: записаться [тут](https://science.nasa.gov/dragonfly/?a=1&b=2), бесплатно\nКостя: круто"
+
+    monkeypatch.setattr(compress, "aquery_llm_text", fake_llm)
+    html = asyncio.run(compress.compress_post(doc))
+    assert '<a href="https://science.nasa.gov/dragonfly/?a=1&amp;b=2">тут</a>' in html
+    assert html.startswith("<b>Саша</b>:")
+    assert "<b>Костя</b>:" in html
 
 
-def test_file_choice_still_attaches_post_md():
-    bot, sent_safe = _run("file", with_photo=True)
+def test_compress_hard_fits_when_model_overshoots(monkeypatch):
+    import app.compress as compress
 
-    assert bot.documents == ["post.md"]
-    assert bot.messages == []
-    assert sent_safe == []
+    async def fake_llm(prompt, **kw):
+        return "\n".join(["строка " * 20] * 20)  # ~2800 chars
+
+    monkeypatch.setattr(compress, "aquery_llm_text", fake_llm)
+    html = asyncio.run(compress.compress_post(_doc(_b(1, "x"))))
+    assert visible_len(html) <= CAPTION_LIMIT
+
+
+def test_capture_orders_by_message_id():
+    from app.capture import capture_batch
+
+    def msg(mid, text):
+        return SimpleNamespace(
+            message_id=mid, date=BASE, text=text, caption=None, html_text=text,
+            forward_origin=None, from_user=SimpleNamespace(id=1, full_name="Саша"),
+            chat=SimpleNamespace(id=1), photo=None, document=None, video=None, audio=None,
+            voice=None, video_note=None,
+        )
+
+    doc = capture_batch([msg(3, "c"), msg(1, "a"), msg(2, "b")])
+    assert [b.text_plain for b in doc.blocks] == ["a", "b", "c"]

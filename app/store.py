@@ -12,7 +12,9 @@ from app.models import CapturedDoc
 _last_doc: Dict[int, CapturedDoc] = {}
 
 _DEFAULT_PREFS = {
-    "default_format": None,  # if set, auto-render on capture instead of showing the menu
+    # Telegram post is what people forward the bot for, so it goes out straight away;
+    # /settings → "(none — always ask)" stores None and brings the format menu back.
+    "default_format": "post",
     "drop_media": False,  # plaintext: drop media entirely vs mention it
     "telegraph_token": None,  # per-user telegra.ph account token
 }

@@ -15,7 +15,8 @@ from botspot.utils import send_safe
 from app._app import App
 from app.capture import capture_batch
 from app.formats import FORMATS, POST_KEY, produce
-from app.post import send_as_post
+from app.compress import compress_post
+from app.post import CAPTION_LIMIT, plan_compact, send_as_post, send_plan
 from app.store import get_doc, get_prefs, save_doc
 from app.titler import STYLES, ensure_title, generate_title
 
@@ -23,9 +24,13 @@ router = Router()
 app = App()
 
 
-def _format_keyboard() -> InlineKeyboardMarkup:
+def _format_keyboard(*, fit: bool = False, skip: str = "") -> InlineKeyboardMarkup:
     rows, row = [], []
+    if fit:
+        rows.append([InlineKeyboardButton(text="✂️ Fit into one post (AI)", callback_data="fit:")])
     for key, (label, _) in FORMATS.items():
+        if key == skip:
+            continue
         row.append(InlineKeyboardButton(text=label, callback_data=f"fmt:{key}"))
         if len(row) == 2:
             rows.append(row)
@@ -50,9 +55,10 @@ async def start_handler(message: Message):
     await send_safe(
         message.chat.id,
         f"👋 Welcome to <b>{app.name}</b>.\n\n"
-        "Forward me a pile of messages — text, photos, albums, files, voice — and I'll "
-        "capture them as one document you can re-emit in different formats.\n\n"
-        "Send some messages, then pick a format. /help for details.",
+        "Forward me a piece of a chat — text, photos, video notes, voice — and I'll send it "
+        "back as one post: names in bold, messages in their original order, photos as an "
+        "album with the text under them. Forward that post wherever you like.\n\n"
+        "Markdown, HTML and Telegraph are under the post. /help for details.",
     )
 
 
@@ -157,14 +163,58 @@ async def on_title_style(cb: CallbackQuery):
 
 
 async def _dispatch(message: Message, key: str, doc, prefs: dict, state: FSMContext) -> None:
-    await ensure_title(doc)
     if key == POST_KEY:
         try:
-            await send_as_post(message, doc, prefs, state)
+            plan = await send_as_post(message, doc)
         except Exception as e:
             await send_safe(message.chat.id, f"⚠️ Failed to build the post: {e}")
+            return
+        await _post_footer(message, plan)
         return
+    await ensure_title(doc)
     await _emit(message, key, doc, prefs)
+
+
+async def _post_footer(message: Message, plan) -> None:
+    """A separate control message under the post, so forwarding the post carries no buttons."""
+    if plan.n_messages <= 1:
+        text = "☝️ Post ready: forward it."
+    else:
+        text = f"☝️ Post ready: {plan.n_messages} messages, in the original order. Select them and forward."
+    if plan.overflow:
+        text += (
+            f"\n\nThe text is {plan.text_len} chars; Telegram allows {CAPTION_LIMIT} under photos, "
+            "so it went as its own message next to them. "
+            "<b>✂️ Fit into one post</b> shortens it with AI and keeps links, names, numbers and dates."
+        )
+    await send_safe(message.chat.id, text, reply_markup=_format_keyboard(fit=plan.overflow, skip=POST_KEY))
+
+
+@router.callback_query(F.data == "fit:")
+async def on_fit(cb: CallbackQuery):
+    doc = get_doc(cb.from_user.id)
+    if not doc:
+        await cb.answer("Nothing captured — forward messages first.", show_alert=True)
+        return
+    await cb.answer("Shortening…")
+    try:
+        caption = await compress_post(doc)
+    except Exception as e:
+        await send_safe(cb.message.chat.id, f"⚠️ Couldn't shorten the text: {e}")
+        return
+    plan = plan_compact(doc, caption)
+    try:
+        await send_plan(cb.message.chat.id, plan)
+    except Exception as e:
+        await send_safe(cb.message.chat.id, f"⚠️ Failed to build the post: {e}")
+        return
+    await send_safe(
+        cb.message.chat.id,
+        "☝️ One post. The AI rewrote the text, so read it before forwarding.",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="↩️ Full text instead", callback_data=f"fmt:{POST_KEY}")]]
+        ),
+    )
 
 
 async def _emit(message: Message, key: str, doc, prefs: dict) -> None:
