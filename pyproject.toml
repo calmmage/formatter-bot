@@ -26,6 +26,8 @@ pydantic = "^2.10.6"
 pydantic-settings = "^2.7.1"
 # Telegraph export
 httpx = "*"
+# video-note circle frame (app/renderers/circle_frame.py; ffmpeg comes from the image)
+pillow = "*"
 
 # Botspot components
 motor = "*"

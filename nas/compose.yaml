@@ -1,0 +1,26 @@
+# formatter-media on home-nas: public media for formatter-bot Telegraph pages.
+# Lives in ~/formatter-media on the NAS; deploy with nas/deploy.sh from the repo.
+services:
+  formatter-media:
+    build: .
+    image: formatter-media
+    container_name: formatter-media
+    restart: unless-stopped
+    user: "1000:10"  # calmmage:admin, like the other NAS containers
+    env_file: media.env  # FORMATTER_MEDIA_TOKEN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (chmod 600, NAS only)
+    environment:
+      TZ: Europe/Moscow
+      FORMATTER_MEDIA_DIR: /data
+      FORMATTER_MEDIA_MAX_GB: ${FORMATTER_MEDIA_MAX_GB:-500}
+      FORMATTER_MEDIA_MIN_FREE_GB: ${FORMATTER_MEDIA_MIN_FREE_GB:-200}
+    ports:
+      # Write API: NAS Tailscale IPv4 only (the bot reaches it from Coolify over the tailnet).
+      - "${FORMATTER_MEDIA_TAILNET_IP:?Set the NAS Tailscale IPv4 in .env}:8091:8091"
+      # Read-only files: loopback only; Tailscale Funnel publishes it as https://home-nas.<tailnet>.ts.net/m/
+      - "127.0.0.1:8092:8092"
+    volumes:
+      - /volume1/docker/formatter-media:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8092), 3)"]
+      interval: 5m
+      timeout: 10s

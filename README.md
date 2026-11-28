@@ -20,7 +20,7 @@ the whole burst as one document you can **re-emit** in different formats. Built 
 | 📝 Markdown | reference | `.md` file (entities → bold/italic/links/code) |
 | 🌐 HTML | **inline** (data URIs) | self-contained `.html` file |
 | 📄 Plaintext | mention or drop | `.txt` file |
-| 📰 Telegraph | **photos uploaded** | published telegra.ph link |
+| 📰 Telegraph | **photos and videos hosted on the NAS**, video notes in the circle frame | published telegra.ph link |
 
 Roadmap: Notion, PDF, Obsidian-vault drop. See `notes-ai/`.
 
@@ -28,6 +28,16 @@ Roadmap: Notion, PDF, Obsidian-vault drop. See `notes-ai/`.
 - `/start`, `/help`
 - `/format` — re-format the last captured batch
 - `/settings` — default format, plaintext media policy, Telegraph token
+- `/drive` (admin) — Google Drive archive status; `/drive login`, `/drive logout`
+
+## Telegraph media
+telegra.ph no longer accepts uploads, so media is hosted by **formatter-media** on home-nas
+(`nas/`): the bot uploads over the tailnet, readers load `https://home-nas.tail845ace.ts.net/m/<sha256>.<ext>`
+through Tailscale Funnel. Telegraph keeps an external `<video src>` and adds controls itself.
+500 GB cap, least recently viewed (then biggest) evicted first. Every file is also archived to
+the admin's Google Drive (`formatter-bot/<YYYY-MM>/`) after `/drive login`.
+Checked 28 Nov 2026: Drive links can't be the embed source — photos load (re-encoded) but mp4
+fails in the browser — so Drive is the archive only. Deploy: `nas/deploy.sh`; owner steps: `ops/PETR.md`.
 
 ## Architecture
 One canonical `CapturedDoc` (ordered `Block`s of text + media); every format is a renderer over it.
@@ -47,4 +57,5 @@ poetry run python run.py
 ## Tests
 ```bash
 poetry run pytest
+uv run --with pytest --with aiohttp pytest -q nas   # formatter-media
 ```
