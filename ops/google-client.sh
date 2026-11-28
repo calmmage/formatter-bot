@@ -1,6 +1,6 @@
 #!/bin/sh
 # PETR: give the NAS the Google sign-in client for the Drive archive.
-#   sh ~/calm/projects/w-meta/formatter-bot/ops/google-client.sh ~/Downloads/client_secret_*.json
+#   sh ops/google-client.sh ~/Downloads/client_secret_*.json   (the queue runs it from the PR commit)
 # The JSON is the "TVs and Limited Input devices" client from Google Cloud (see ops/PETR.md).
 # Values go to calm-keys and to the NAS over ssh stdin; nothing is printed. Delete the JSON after.
 set -eu
