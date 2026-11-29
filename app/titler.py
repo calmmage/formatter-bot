@@ -50,10 +50,14 @@ async def generate_title(doc: CapturedDoc, style: str) -> str:
 
 
 async def ensure_title(doc: CapturedDoc, style: str = "concise") -> None:
-    """Populate title_override with a cheap generated title if it is not already set."""
-    if doc.title_override:
+    """Populate auto_title with a cheap generated title for file / Telegraph outputs.
+
+    The Telegram post never uses it: there it only repeated the first line and ate the 1024-char
+    caption budget. The post shows a title only when the user asked for one (title_override).
+    """
+    if doc.title_override or doc.auto_title:
         return
     try:
-        doc.title_override = await generate_title(doc, style)
+        doc.auto_title = await generate_title(doc, style)
     except Exception:
-        doc.title_override = doc.title
+        doc.auto_title = doc.title

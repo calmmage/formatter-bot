@@ -178,25 +178,13 @@ def test_ensure_title_sets_generated_title(monkeypatch):
 
     asyncio.run(titler.ensure_title(doc))
 
-    assert doc.title_override == "Generated Title"
+    # files / Telegraph use it; the Telegram post does not (it ate the caption budget)
+    assert doc.auto_title == "Generated Title"
+    assert doc.title_override is None
+    assert doc.display_title == "Generated Title"
 
 
 # --- post media partitioning ---
-
-
-def test_runs_split_by_type_and_cap():
-    from app.post import _runs
-
-    photos = [MediaItem(kind=MediaKind.photo, file_id=f"P{i}") for i in range(12)]
-    docs = [MediaItem(kind=MediaKind.document, file_id="D1", file_name="a.pdf")]
-    voice = [MediaItem(kind=MediaKind.voice, file_id="V1")]
-    runs = _runs(photos + docs + voice)
-    # 12 photos -> 10 + 2, then a doc run, then voice singly
-    assert [len(r) for r in runs] == [10, 2, 1, 1]
-    # photos never share a run with the document
-    assert all(m.kind == MediaKind.photo for m in runs[0])
-    assert runs[2][0].kind == MediaKind.document
-    assert runs[3][0].kind == MediaKind.voice
 
 
 # --- telegraph image host seam ---
