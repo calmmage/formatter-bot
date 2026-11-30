@@ -14,8 +14,8 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-TOP_LEFT = (31, 36, 38)  # (0.12, 0.14, 0.15)
-BOTTOM_RIGHT = (6, 8, 10)  # (0.025, 0.032, 0.04)
+TOP_LEFT = (41, 48, 51)  # calibrated (0.12, 0.14, 0.15), measured on the Swift PNG
+BOTTOM_RIGHT = (4, 6, 10)  # calibrated (0.025, 0.032, 0.04)
 FONTS = (
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial Black.ttf",
@@ -55,7 +55,7 @@ def overlay(size: int) -> Image.Image:
     s = size
     # Gradient along the top-left → bottom-right diagonal.
     down = Image.linear_gradient("L").resize((s, s))
-    ramp = ImageChops.add(down, down.transpose(Image.ROTATE_90).transpose(Image.FLIP_LEFT_RIGHT), scale=2)
+    ramp = ImageChops.add(down, down.transpose(Image.TRANSPOSE), scale=2)
     img = Image.composite(Image.new("RGBA", (s, s), BOTTOM_RIGHT + (255,)),
                           Image.new("RGBA", (s, s), TOP_LEFT + (255,)), ramp)
     hole = Image.new("L", (s * 4, s * 4), 255)

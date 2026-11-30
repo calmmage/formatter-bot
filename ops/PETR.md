@@ -28,8 +28,8 @@ reaches the NAS.
 
 ## 3. Sign in to Drive
 
-Send the bot `/drive login`, open the link it gives, enter the code, choose the 30 TB **msuorange**
-account (step 2.3 is what lets an account other than petr.b.lavrov in).
+Send the bot `/drive login`, open the link it gives, enter the code, choose **`petr.b.lavrov@gmail.com`**
+(step 2.3 keeps the refresh token valid past 7 days by moving the app out of Testing).
 The bot answers with the account and free space. From then on every hosted photo and video is
 also copied to Drive folder `formatter-bot/<YYYY-MM>/`.
 
