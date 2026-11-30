@@ -11,12 +11,15 @@ from botspot.core.bot_manager import BotManager
 load_dotenv(Path(__file__).parent.parent / ".env")
 
 from .routers.settings import router as settings_router  # noqa: E402
+from .routers.drive import router as drive_router  # noqa: E402
+from .exporters.hosts import configure_from_env  # noqa: E402
 from .router import app, router as main_router  # noqa: E402
 
 # Initialize bot and dispatcher.
 # Settings router goes first so its commands match before the catch-all capture handler.
 dp = Dispatcher()
 dp.include_router(settings_router)
+dp.include_router(drive_router)
 dp.include_router(main_router)
 
 
@@ -27,6 +30,9 @@ def main(debug=False) -> None:
     # rich/pymongo (undeclared deps). See notes-ai.
     logger.remove()
     logger.add(sys.stderr, level="DEBUG" if debug else "INFO")
+
+    # Telegraph media host (NAS over the tailnet, public through Tailscale Funnel), if configured.
+    configure_from_env()
 
     # Initialize Bot instance with a default parse mode
     bot = Bot(

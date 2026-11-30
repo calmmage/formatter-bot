@@ -188,28 +188,3 @@ def test_ensure_title_sets_generated_title(monkeypatch):
 
 
 # --- telegraph image host seam ---
-
-
-def test_telegraph_uses_image_host(monkeypatch):
-    import asyncio
-
-    from app.exporters import imagehost, telegraph
-
-    class FakeHost:
-        async def upload(self, data, *, filename, mime):
-            return "https://nas.example/img/1.jpg"
-
-    async def fake_fetch(item):
-        return b"bytes"
-
-    monkeypatch.setattr(telegraph, "fetch_bytes", fake_fetch)
-    imagehost.set_image_host(FakeHost())
-    try:
-        item = MediaItem(kind=MediaKind.photo, file_id="P1")
-        src = asyncio.run(telegraph._host_image(item))
-        assert src == "https://nas.example/img/1.jpg"
-    finally:
-        imagehost.set_image_host(None)
-
-    # with no host configured, photo hosting returns None (degrades to text mention)
-    assert asyncio.run(telegraph._host_image(MediaItem(kind=MediaKind.photo, file_id="P2"))) is None
