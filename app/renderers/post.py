@@ -9,13 +9,12 @@ Lengths are measured the way Telegram counts them: visible text (tags stripped) 
 
 import html as _html
 import re
-from typing import List, Optional, Tuple
 
 from app.models import Block, CapturedDoc
 from app.renderers.util import html_to_text
 
 # (starts_new_sender_group, html)
-Unit = Tuple[bool, str]
+Unit = tuple[bool, str]
 
 
 def tg_len(text: str) -> int:
@@ -31,13 +30,13 @@ def visible_len(html_text: str) -> int:
     return tg_len(_html.unescape(_TAG.sub("", html_text or "")))
 
 
-def _sender(block: Block) -> Optional[str]:
+def _sender(block: Block) -> str | None:
     return block.sender.strip() if block.sender and block.sender.strip() else None
 
 
-def text_units(blocks: List[Block], prev_sender: object = object()) -> List[Unit]:
+def text_units(blocks: list[Block], prev_sender: object = object()) -> list[Unit]:
     """One unit per text-bearing block; a new sender group carries its bold label."""
-    units: List[Unit] = []
+    units: list[Unit] = []
     prev = prev_sender
     for b in blocks:
         text = (b.text_html or _html.escape(b.text_plain or "")).strip()
@@ -53,7 +52,7 @@ def text_units(blocks: List[Block], prev_sender: object = object()) -> List[Unit
     return units
 
 
-def join_units(units: List[Unit]) -> str:
+def join_units(units: list[Unit]) -> str:
     out = ""
     for i, (new_group, html_text) in enumerate(units):
         if i:
@@ -62,16 +61,16 @@ def join_units(units: List[Unit]) -> str:
     return out
 
 
-def pack_units(units: List[Unit], limit: int) -> List[str]:
-    """Pack units into chunks of at most `limit` visible chars, splitting only between messages.
+def pack_units(units: list[Unit], limit: int) -> list[str]:
+    """Pack units up to `limit` visible UTF-16 code units, preferring message boundaries.
 
     A single message longer than the limit is cut as plain text (its tags could not survive a
     cut), escaped so it still renders under HTML parse mode.
     """
-    chunks: List[str] = []
-    cur: List[Unit] = []
+    chunks: list[str] = []
+    cur: list[Unit] = []
     for unit in units:
-        trial = join_units(cur + [unit])
+        trial = join_units([*cur, unit])
         if visible_len(trial) <= limit:
             cur.append(unit)
             continue
@@ -83,9 +82,13 @@ def pack_units(units: List[Unit], limit: int) -> List[str]:
             continue
         plain = html_to_text(unit[1])
         while plain:
-            piece = plain[:limit]
-            cut = piece.rfind("\n") if len(plain) > limit else -1
-            if cut > limit // 2:
+            encoded = plain[:limit].encode("utf-16-le")
+            # A partial surrogate pair is omitted here and picked up in the next chunk.
+            piece = encoded[: limit * 2].decode("utf-16-le", errors="ignore")
+            if not piece:
+                raise ValueError("Chunk limit is too small for the next character")
+            cut = piece.rfind("\n") if len(plain) > len(piece) else -1
+            if cut > 0 and tg_len(piece[:cut]) > limit // 2:
                 piece = piece[:cut]
             chunks.append(_html.escape(piece))
             plain = plain[len(piece) :].lstrip("\n")
@@ -94,7 +97,7 @@ def pack_units(units: List[Unit], limit: int) -> List[str]:
     return chunks
 
 
-def title_header(doc: CapturedDoc) -> Optional[str]:
+def title_header(doc: CapturedDoc) -> str | None:
     return f"<b>{_html.escape(doc.title_override)}</b>" if doc.title_override else None
 
 
