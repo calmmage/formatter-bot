@@ -1,6 +1,5 @@
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
-from aiogram.fsm.context import FSMContext
 from aiogram.types import (
     BufferedInputFile,
     CallbackQuery,
@@ -14,8 +13,8 @@ from botspot.utils import send_safe
 
 from app._app import App
 from app.capture import capture_batch
-from app.formats import FORMATS, POST_KEY, produce
 from app.compress import compress_post
+from app.formats import FORMATS, POST_KEY, produce
 from app.post import CAPTION_LIMIT, plan_compact, send_as_post, send_plan
 from app.store import get_doc, get_prefs, save_doc
 from app.titler import STYLES, ensure_title, generate_title
@@ -93,7 +92,7 @@ async def format_handler(message: Message):
 
 
 @router.message()
-async def capture_handler(message: Message, state: FSMContext):
+async def capture_handler(message: Message):
     # defensive: let commands fall through to their handlers
     if message.text and message.text.startswith("/"):
         return
@@ -108,7 +107,7 @@ async def capture_handler(message: Message, state: FSMContext):
     prefs = get_prefs(uid)
     default = prefs.get("default_format")
     if default in FORMATS:
-        await _dispatch(message, default, doc, prefs, state)
+        await _dispatch(message, default, doc, prefs)
         return
 
     await send_safe(
@@ -119,7 +118,7 @@ async def capture_handler(message: Message, state: FSMContext):
 
 
 @router.callback_query(F.data.startswith("fmt:"))
-async def on_format(cb: CallbackQuery, state: FSMContext):
+async def on_format(cb: CallbackQuery):
     key = cb.data.split(":", 1)[1]
     doc = get_doc(cb.from_user.id)
     if not doc:
@@ -129,7 +128,7 @@ async def on_format(cb: CallbackQuery, state: FSMContext):
         await cb.answer("Unknown format.")
         return
     await cb.answer(f"Rendering {key}…")
-    await _dispatch(cb.message, key, doc, get_prefs(cb.from_user.id), state)
+    await _dispatch(cb.message, key, doc, get_prefs(cb.from_user.id))
 
 
 @router.callback_query(F.data == "title:")
@@ -162,7 +161,7 @@ async def on_title_style(cb: CallbackQuery):
     )
 
 
-async def _dispatch(message: Message, key: str, doc, prefs: dict, state: FSMContext) -> None:
+async def _dispatch(message: Message, key: str, doc, prefs: dict) -> None:
     if key == POST_KEY:
         try:
             plan = await send_as_post(message, doc)
