@@ -38,6 +38,7 @@ through Tailscale Funnel. Telegraph keeps an external `<video src>` and adds con
 the admin's Google Drive (`formatter-bot/<YYYY-MM>/`) after `/drive login`.
 Checked 28 Nov 2026: Drive links can't be the embed source — photos load (re-encoded) but mp4
 fails in the browser — so Drive is the archive only. Deploy: `nas/deploy.sh`; owner steps: `ops/PETR.md`.
+API, settings and retention: [`nas/README.md`](nas/README.md).
 
 ## Architecture
 One canonical `CapturedDoc` (ordered `Block`s of text + media); every format is a renderer over it.
