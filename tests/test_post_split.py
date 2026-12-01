@@ -135,36 +135,42 @@ def test_compact_plan_is_one_album_with_loose_items_on_their_side():
     assert _shape(plan) == ["video_note", "photo+photo|cap", "voice"]
 
 
-class _Bot:
-    def __init__(self):
-        self.calls = []
+def test_send_plan_sends_in_order_and_never_a_file(monkeypatch):
+    from tg_kit import transport
 
-    async def send_message(self, chat_id, text, **kw):
-        self.calls.append(("message", text, kw.get("parse_mode")))
-
-    async def send_photo(self, chat_id, file_id, **kw):
-        self.calls.append(("photo", file_id, kw.get("caption")))
-
-    async def send_video_note(self, chat_id, file_id, **kw):
-        self.calls.append(("video_note", file_id, None))
-
-    async def send_media_group(self, chat_id, media, **kw):
-        self.calls.append(("album", [m.media for m in media], media[0].caption))
-
-    async def send_document(self, *a, **kw):
-        raise AssertionError("a post never turns into a file")
-
-
-def test_send_plan_sends_in_order_and_never_a_file():
     import app.post as post
 
-    bot = _Bot()
-    post.get_bot = lambda: bot
+    calls = []
+
+    def api(method, payload):
+        calls.append((method, payload))
+        return {"ok": True, "result": {"message_id": 1}}
+
+    class Bot:
+        token = "123:test"
+
+        async def send_video_note(self, chat_id, file_id):
+            calls.append(("sendVideoNote", {"chat_id": chat_id, "video_note": file_id}))
+
+        async def send_media_group(self, chat_id, media):
+            calls.append(("sendMediaGroup", {"chat_id": chat_id, "media": media}))
+
+        async def send_document(self, *args, **kwargs):
+            raise AssertionError("a post never turns into a file")
+
+    monkeypatch.setattr(transport, "http_api", lambda token: api)
+    monkeypatch.setattr(post, "get_bot", Bot)
     doc = _doc(_b(1, "смотри"), _b(2, None, MediaKind.video_note), _b(3, "билеты"),
                _b(4, None, MediaKind.photo), _b(5, None, MediaKind.photo))
     asyncio.run(send_plan(42, plan_post(doc)))
-    assert [c[0] for c in bot.calls] == ["message", "video_note", "album"]
-    assert "билеты" in bot.calls[2][2]
+
+    assert [method for method, _ in calls] == ["sendRichMessage", "sendVideoNote", "sendMediaGroup"]
+    assert [payload["chat_id"] for _, payload in calls] == [42, 42, 42]
+    assert "<p>смотри</p>" in calls[0][1]["rich_message"]["html"]
+    assert calls[1][1]["video_note"] == "video_note2"
+    album = calls[2][1]["media"]
+    assert [photo.media for photo in album] == ["photo4", "photo5"]
+    assert "билеты" in album[0].caption
 
 
 # --- ✂️ Fit into one post ---
