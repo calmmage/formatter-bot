@@ -5,7 +5,7 @@ import html as _html
 
 from app.models import Block, CapturedDoc, MediaItem, MediaKind
 from app.renderers.media import fetch_bytes, mime_for
-from app.renderers.util import media_label
+from app.renderers.util import group_by_sender, media_label
 
 _PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -54,15 +54,7 @@ async def _block_body_html(b: Block) -> str:
 
 async def render_html(doc: CapturedDoc) -> str:
     title = _html.escape(doc.display_title)
-    groups: list[tuple[str | None, list[Block]]] = []
-    for block in doc.blocks:
-        if not block.text_html and not block.media:
-            continue
-        sender = block.sender.strip() if block.sender and block.sender.strip() else None
-        if not groups or groups[-1][0] != sender:
-            groups.append((sender, []))
-        groups[-1][1].append(block)
-
+    groups = group_by_sender((b, [b] if b.text_html or b.media else []) for b in doc.blocks)
     chunks = []
     for sender, blocks in groups:
         parts = [f'<div class="meta">{_html.escape(sender)}:</div>'] if sender else []

@@ -9,13 +9,12 @@ and free/paid fact, and only cut filler. Hidden links (text links) are shown to 
 import html as _html
 import os
 import re
-from typing import List
 
 from botspot.components.new.llm_provider import aquery_llm_text
 
 from app.models import CapturedDoc
 from app.renderers.post import visible_len
-from app.renderers.util import html_to_markdown
+from app.renderers.util import html_to_markdown, sender_name
 
 COMPRESS_MODEL = "gpt-4.1-mini"
 COMPRESS_MODEL_ENV = "FORMATTER_BOT_COMPRESS_MODEL"
@@ -25,25 +24,20 @@ HARD_LIMIT = 1024
 _MD_LINK = re.compile(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)")
 
 
-def _senders(doc: CapturedDoc) -> List[str]:
-    seen: List[str] = []
-    for b in doc.blocks:
-        s = (b.sender or "").strip()
-        if s and s not in seen:
-            seen.append(s)
-    return seen
+def _senders(doc: CapturedDoc) -> list[str]:
+    return list(dict.fromkeys(name for b in doc.blocks if (name := sender_name(b))))
 
 
 def source_text(doc: CapturedDoc) -> str:
     """The conversation as the model sees it: 'Name: text' lines, links as [text](url)."""
-    lines: List[str] = []
+    lines: list[str] = []
     prev = object()
     for b in doc.blocks:
         text = html_to_markdown(b.text_html) if b.text_html else (b.text_plain or "")
         text = text.strip()
         if not text:
             continue
-        sender = (b.sender or "").strip() or None
+        sender = sender_name(b)
         if sender != prev and sender:
             lines.append(f"\n{sender}: {text}")
         else:
@@ -52,7 +46,7 @@ def source_text(doc: CapturedDoc) -> str:
     return "\n".join(lines).strip()
 
 
-def to_html(text: str, senders: List[str]) -> str:
+def to_html(text: str, senders: list[str]) -> str:
     """Model output → Telegram HTML: escaped, [text](url) → links, sender names bold."""
     out = _html.escape(text.strip(), quote=False)
     out = _MD_LINK.sub(lambda m: f'<a href="{m.group(2).replace(chr(34), "%22")}">{m.group(1)}</a>', out)

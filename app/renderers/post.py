@@ -9,13 +9,12 @@ Lengths are measured the way Telegram counts them: visible text (tags stripped) 
 
 import html as _html
 import re
-from typing import List, Optional, Tuple
 
 from app.models import Block, CapturedDoc
-from app.renderers.util import html_to_text
+from app.renderers.util import html_to_text, sender_name
 
 # (starts_new_sender_group, html)
-Unit = Tuple[bool, str]
+Unit = tuple[bool, str]
 
 
 def tg_len(text: str) -> int:
@@ -31,19 +30,15 @@ def visible_len(html_text: str) -> int:
     return tg_len(_html.unescape(_TAG.sub("", html_text or "")))
 
 
-def _sender(block: Block) -> Optional[str]:
-    return block.sender.strip() if block.sender and block.sender.strip() else None
-
-
-def text_units(blocks: List[Block], prev_sender: object = object()) -> List[Unit]:
+def text_units(blocks: list[Block], prev_sender: object = object()) -> list[Unit]:
     """One unit per text-bearing block; a new sender group carries its bold label."""
-    units: List[Unit] = []
+    units: list[Unit] = []
     prev = prev_sender
     for b in blocks:
         text = (b.text_html or _html.escape(b.text_plain or "")).strip()
         if not text:
             continue
-        sender = _sender(b)
+        sender = sender_name(b)
         if sender != prev:
             label = f"<b>{_html.escape(sender)}</b>:\n" if sender else ""
             units.append((True, label + text))
@@ -53,7 +48,7 @@ def text_units(blocks: List[Block], prev_sender: object = object()) -> List[Unit
     return units
 
 
-def join_units(units: List[Unit]) -> str:
+def join_units(units: list[Unit]) -> str:
     out = ""
     for i, (new_group, html_text) in enumerate(units):
         if i:
@@ -62,16 +57,16 @@ def join_units(units: List[Unit]) -> str:
     return out
 
 
-def pack_units(units: List[Unit], limit: int) -> List[str]:
+def pack_units(units: list[Unit], limit: int) -> list[str]:
     """Pack units into chunks of at most `limit` visible chars, splitting only between messages.
 
     A single message longer than the limit is cut as plain text (its tags could not survive a
     cut), escaped so it still renders under HTML parse mode.
     """
-    chunks: List[str] = []
-    cur: List[Unit] = []
+    chunks: list[str] = []
+    cur: list[Unit] = []
     for unit in units:
-        trial = join_units(cur + [unit])
+        trial = join_units([*cur, unit])
         if visible_len(trial) <= limit:
             cur.append(unit)
             continue
@@ -94,7 +89,7 @@ def pack_units(units: List[Unit], limit: int) -> List[str]:
     return chunks
 
 
-def title_header(doc: CapturedDoc) -> Optional[str]:
+def title_header(doc: CapturedDoc) -> str | None:
     return f"<b>{_html.escape(doc.title_override)}</b>" if doc.title_override else None
 
 
