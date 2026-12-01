@@ -152,7 +152,7 @@ def _render_btn_tag(attrs_str: str, inner: str, new_style: str) -> str:
     pairs = [(k, v) for k, v in _ATTR_RE.findall(attrs_str) if k != "style"]
     if new_style:
         pairs.append(("style", new_style))
-    attr_out = "".join(f' {k}="{_html.escape(v, quote=True)}"' for k, v in pairs)
+    attr_out = "".join(f' {k}="{_html.escape(_html.unescape(v), quote=True)}"' for k, v in pairs)   # raw match: once
     return f"<tg-button{attr_out}>{inner}</tg-button>"
 
 
