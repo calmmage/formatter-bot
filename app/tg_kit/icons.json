@@ -1,0 +1,406 @@
+{
+ "set": "lpmicons_by_lionarr_pro_max_bot",
+ "link": "https://t.me/addemoji/lpmicons_by_lionarr_pro_max_bot",
+ "icons": {
+  "house": {
+   "id": "5429572289802840447",
+   "fallback": "🏠"
+  },
+  "lock": {
+   "id": "5427113201982550492",
+   "fallback": "🔒"
+  },
+  "brush": {
+   "id": "5426885268068154334",
+   "fallback": "🎨"
+  },
+  "grid": {
+   "id": "5426912996377013915",
+   "fallback": "🔍"
+  },
+  "ruble": {
+   "id": "5429224882783167222",
+   "fallback": "💰"
+  },
+  "play": {
+   "id": "5426999917925153332",
+   "fallback": "▶️",
+   "on_color": "5429265861066141192"
+  },
+  "question": {
+   "id": "5427384811419380828",
+   "fallback": "❓"
+  },
+  "ball": {
+   "id": "5426928986540258217",
+   "fallback": "🎾"
+  },
+  "check": {
+   "id": "5426953339004824020",
+   "fallback": "✅",
+   "on_color": "5429198893936061627"
+  },
+  "target": {
+   "id": "5427085082831729111",
+   "fallback": "🎯"
+  },
+  "team": {
+   "id": "5427219523897964661",
+   "fallback": "👥"
+  },
+  "calendar": {
+   "id": "5427110895585109556",
+   "fallback": "🗓"
+  },
+  "cross": {
+   "id": "5429376752826753462",
+   "fallback": "❌",
+   "on_color": "5431473444191515795"
+  },
+  "warn": {
+   "id": "5429274519720208606",
+   "fallback": "⚠️"
+  },
+  "rocket": {
+   "id": "5429290106156525110",
+   "fallback": "🚀",
+   "on_color": "5429256669836129516"
+  },
+  "wait": {
+   "id": "5429289994487463654",
+   "fallback": "⏳"
+  },
+  "clip": {
+   "id": "5429356506350922256",
+   "fallback": "📎"
+  },
+  "retry": {
+   "id": "5429236990295975511",
+   "fallback": "🔁"
+  },
+  "gear": {
+   "id": "5429352262923231642",
+   "fallback": "⚙️"
+  },
+  "stop": {
+   "id": "5429393842501627724",
+   "fallback": "🛑",
+   "on_color": "5431853557387144543"
+  },
+  "eye": {
+   "id": "5429161776828692792",
+   "fallback": "👁"
+  },
+  "book": {
+   "id": "5429261342760544563",
+   "fallback": "📖"
+  },
+  "edit": {
+   "id": "5429430646076382359",
+   "fallback": "✏️"
+  },
+  "clock": {
+   "id": "5429142118763375207",
+   "fallback": "⏰"
+  },
+  "pause": {
+   "id": "5429547885798665443",
+   "fallback": "⏸"
+  },
+  "chat": {
+   "id": "5429226819813422720",
+   "fallback": "💬"
+  },
+  "unlock": {
+   "id": "5429645325721707830",
+   "fallback": "🔓"
+  },
+  "mic": {
+   "id": "5429265186756276155",
+   "fallback": "🎙"
+  },
+  "bolt": {
+   "id": "5429407083885799580",
+   "fallback": "⚡"
+  },
+  "bulb": {
+   "id": "5429266668519992980",
+   "fallback": "💡"
+  },
+  "globe": {
+   "id": "5429326540364096597",
+   "fallback": "🌐"
+  },
+  "plug": {
+   "id": "5429599545665301372",
+   "fallback": "🔌"
+  },
+  "chart": {
+   "id": "5429608041110612947",
+   "fallback": "📊"
+  },
+  "doc": {
+   "id": "5431886474016501810",
+   "fallback": "📄"
+  },
+  "folder": {
+   "id": "5429393065112546546",
+   "fallback": "📁"
+  },
+  "bell": {
+   "id": "5429461140344186020",
+   "fallback": "🔔"
+  },
+  "link": {
+   "id": "5429238235836491919",
+   "fallback": "🔗"
+  },
+  "pin": {
+   "id": "5429635301268038037",
+   "fallback": "📌"
+  },
+  "search": {
+   "id": "5429540399670667083",
+   "fallback": "🔍"
+  },
+  "camera": {
+   "id": "5429611666063013749",
+   "fallback": "📷"
+  },
+  "skip": {
+   "id": "5429224741049248326",
+   "fallback": "⏭"
+  },
+  "fire": {
+   "id": "5429621445703544609",
+   "fallback": "🔥"
+  },
+  "star": {
+   "id": "5429348105394887998",
+   "fallback": "⭐"
+  },
+  "bug": {
+   "id": "5429243243768358365",
+   "fallback": "🐛"
+  },
+  "box": {
+   "id": "5429585647151131560",
+   "fallback": "📦"
+  },
+  "flask": {
+   "id": "5431413031181526474",
+   "fallback": "🧪"
+  },
+  "info": {
+   "id": "5429154853341408563",
+   "fallback": "ℹ️"
+  },
+  "phone": {
+   "id": "5434075137810936407",
+   "fallback": "📱",
+   "on_color": "5436116436982474137"
+  },
+  "browser": {
+   "id": "5435939007588513243",
+   "fallback": "🖥",
+   "on_color": "5436129120020898985"
+  },
+  "card": {
+   "id": "5433782581818600387",
+   "fallback": "🪪",
+   "on_color": "5436041292234666505"
+  },
+  "spark": {
+   "id": "5434104171789855539",
+   "fallback": "🌟",
+   "on_color": "5435848259224512801"
+  },
+  "wand": {
+   "id": "5436109612279442452",
+   "fallback": "🪄",
+   "on_color": "5436246531541870544"
+  },
+  "tier1": {
+   "id": "5435889160198072357",
+   "fallback": "🔸"
+  },
+  "tier2": {
+   "id": "5436272224036235000",
+   "fallback": "✨",
+   "on_color": "5435926788406555785"
+  },
+  "tier3": {
+   "id": "5436306390501076558",
+   "fallback": "💎",
+   "on_color": "5435959026431081854"
+  },
+  "tier4": {
+   "id": "5433649223084059540",
+   "fallback": "👑",
+   "on_color": "5433944343171869072"
+  },
+  "mail": {
+   "id": "5463106943478443627",
+   "fallback": "✉️"
+  },
+  "rec": {
+   "id": "5217800539202431644",
+   "fallback": "🔴"
+  }
+ },
+ "by_emoji": {
+  "🏠": "house",
+  "🔒": "lock",
+  "🎨": "brush",
+  "🔍": "search",
+  "💰": "ruble",
+  "▶": "play",
+  "❓": "question",
+  "🎾": "ball",
+  "✅": "check",
+  "🎯": "target",
+  "👥": "team",
+  "🗓": "calendar",
+  "❌": "cross",
+  "⚠": "warn",
+  "🚀": "rocket",
+  "⏳": "wait",
+  "📎": "clip",
+  "🔁": "retry",
+  "⚙": "gear",
+  "🛑": "stop",
+  "👁": "eye",
+  "📖": "book",
+  "✏": "edit",
+  "⏰": "clock",
+  "⏸": "pause",
+  "💬": "chat",
+  "🔓": "unlock",
+  "🎙": "mic",
+  "⚡": "bolt",
+  "💡": "bulb",
+  "🌐": "globe",
+  "🔌": "plug",
+  "📊": "chart",
+  "📄": "doc",
+  "📁": "folder",
+  "🔔": "bell",
+  "🔗": "link",
+  "📌": "pin",
+  "📷": "camera",
+  "⏭": "skip",
+  "🔥": "fire",
+  "⭐": "star",
+  "🐛": "bug",
+  "📦": "box",
+  "🧪": "flask",
+  "ℹ": "info",
+  "✓": "check",
+  "☑": "check",
+  "✔": "check",
+  "👌": "check",
+  "👍": "check",
+  "🫡": "check",
+  "🟢": "check",
+  "✖": "cross",
+  "✕": "cross",
+  "🚫": "cross",
+  "⛔": "cross",
+  "🔴": "cross",
+  "👎": "cross",
+  "🟡": "warn",
+  "🟠": "warn",
+  "❗": "warn",
+  "‼": "warn",
+  "⌛": "wait",
+  "🕐": "wait",
+  "⏱": "wait",
+  "🔄": "retry",
+  "♻": "retry",
+  "🔃": "retry",
+  "🛠": "gear",
+  "🔧": "gear",
+  "🔨": "gear",
+  "👀": "eye",
+  "🙈": "eye",
+  "📚": "book",
+  "📕": "book",
+  "🖍": "edit",
+  "✍": "edit",
+  "📝": "edit",
+  "🖊": "edit",
+  "⏹": "stop",
+  "🖼": "camera",
+  "📸": "camera",
+  "🎬": "play",
+  "📹": "play",
+  "🤝": "team",
+  "👤": "team",
+  "🧑": "team",
+  "👋": "team",
+  "📣": "bell",
+  "📢": "bell",
+  "🔕": "bell",
+  "🗒": "doc",
+  "📃": "doc",
+  "📑": "doc",
+  "🧾": "doc",
+  "📂": "folder",
+  "🗂": "folder",
+  "🧠": "bulb",
+  "✨": "star",
+  "🌟": "star",
+  "🏆": "star",
+  "🎉": "star",
+  "📈": "chart",
+  "📉": "chart",
+  "💵": "ruble",
+  "💳": "ruble",
+  "💸": "ruble",
+  "🌍": "globe",
+  "🌎": "globe",
+  "🌏": "globe",
+  "🗺": "globe",
+  "📅": "calendar",
+  "📆": "calendar",
+  "🤔": "question",
+  "🤷": "question",
+  "❔": "question",
+  "📨": "chat",
+  "✉": "chat",
+  "📩": "chat",
+  "🗣": "chat",
+  "🔎": "search",
+  "🔑": "lock",
+  "🏡": "house",
+  "🏢": "house",
+  "🧩": "box",
+  "🗃": "box",
+  "🚨": "warn",
+  "📱": "phone",
+  "🖥": "browser",
+  "🪪": "card",
+  "🪄": "wand",
+  "🔸": "tier1",
+  "💎": "tier3",
+  "👑": "tier4"
+ },
+ "status": [
+  "check",
+  "cross",
+  "gear",
+  "pause",
+  "retry",
+  "skip",
+  "stop",
+  "wait",
+  "warn"
+ ],
+ "button_style": {
+  "check": "success",
+  "cross": "danger",
+  "stop": "danger",
+  "play": "primary",
+  "rocket": "primary"
+ }
+}
