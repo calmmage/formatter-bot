@@ -1,80 +1,109 @@
+import logging
+from html import escape
+
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import (
-    BufferedInputFile,
-    CallbackQuery,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    Message,
-)
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 from botspot import get_message_aggregator
 from botspot.commands_menu import add_command
-from botspot.utils import send_safe
+from tg_kit import adeliver, amark_done, asend_card, buttons
 
 from app._app import App
 from app.capture import capture_batch
-from app.formats import FORMATS, POST_KEY, produce
 from app.compress import compress_post
-from app.post import CAPTION_LIMIT, plan_compact, send_as_post, send_plan
+from app.formats import FORMATS, POST_KEY, produce
+from app.post import CAPTION_LIMIT, caption_html, link_words, plan_compact, send_as_post, send_plan
 from app.store import get_doc, get_prefs, save_doc
 from app.titler import STYLES, ensure_title, generate_title
 
 router = Router()
 app = App()
+log = logging.getLogger(__name__)
+
+_GAP = "<p>⠀</p>"
+_FORMAT_ICONS = {
+    "post": "rocket",
+    "markdown": "edit",
+    "html": "globe",
+    "plaintext": "doc",
+    "telegraph": "link",
+}
+_TITLE_ICONS = {"concise": "skip", "descriptive": "doc", "catchy": "spark", "emoji": "star"}
 
 
-def _format_keyboard(*, fit: bool = False, skip: str = "") -> InlineKeyboardMarkup:
-    rows, row = [], []
+def _format_label(key: str) -> str:
+    return FORMATS[key][0].split(" ", 1)[-1]
+
+
+def _format_keyboard(*, fit: str = "", skip: str = "") -> str:
+    formats = [
+        buttons.spec(_format_label(key), data=f"fmt:{key}", icon=_FORMAT_ICONS.get(key))
+        for key in FORMATS
+        if key != skip
+    ]
+    title = buttons.spec("Title (AI)", data="title:", icon="wand")
+    controls = ""
     if fit:
-        rows.append([InlineKeyboardButton(text="✂️ Fit into one post (AI)", callback_data="fit:")])
-    for key, (label, _) in FORMATS.items():
-        if key == skip:
-            continue
-        row.append(InlineKeyboardButton(text=label, callback_data=f"fmt:{key}"))
-        if len(row) == 2:
-            rows.append(row)
-            row = []
-    if row:
-        rows.append(row)
-    rows.append([InlineKeyboardButton(text="🏷 Title (AI)", callback_data="title:")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+        fit_button = buttons.spec("Fit into one post (AI)", data="fit:", icon="skip")
+        controls += fit + buttons.row_html(buttons.row([fit_button]))
+        controls += _GAP
+    return (
+        controls
+        + "<p><b>{grid} Formats</b></p>"
+        + "".join(buttons.row_html(row) for row in buttons.rows(formats))
+        + _GAP
+        + "<p>Generate a headline for the post or export.</p>"
+        + buttons.row_html(buttons.row([title]))
+    )
 
 
-def _title_keyboard() -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(text=label, callback_data=f"titlestyle:{key}")]
+def _title_keyboard() -> str:
+    styles = [
+        buttons.spec(label.split(" ", 1)[-1], data=f"titlestyle:{key}", icon=_TITLE_ICONS.get(key))
         for key, (label, _) in STYLES.items()
     ]
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return "".join(buttons.row_html(row) for row in buttons.rows(styles))
+
+
+async def _mark_done(cb: CallbackQuery) -> None:
+    try:
+        await amark_done(cb.bot.token, cb.message.chat.id, cb.message.message_id, cb.data)
+    except Exception:
+        log.exception("Could not update formatter card for callback %s", cb.data)
 
 
 @add_command("start", "Start the bot")
 @router.message(CommandStart())
 async def start_handler(message: Message):
-    await send_safe(
+    await adeliver(
+        message.bot.token,
         message.chat.id,
-        f"👋 Welcome to <b>{app.name}</b>.\n\n"
-        "Forward me a piece of a chat — text, photos, video notes, voice — and I'll send it "
-        "back as one post: names in bold, messages in their original order, photos as an "
-        "album with the text under them. Forward that post wherever you like.\n\n"
-        "Markdown, HTML and Telegraph are under the post. /help for details.",
+        f"<p><b>{{rocket}} {escape(app.name)}</b></p>"
+        "<p>Forward text, photos, video notes or voice messages to make a post you can share.</p>"
+        + _GAP
+        + "<p><b>{grid} What you can export</b></p>"
+        "<p>Make a Telegram post with bold sender names and photos in an album, "
+        "or export to Markdown, HTML, plain text or Telegraph. See /help for details.</p>",
     )
 
 
 @add_command("help", "How it works")
 @router.message(Command("help"))
 async def help_handler(message: Message):
-    fmt_lines = "\n".join(f"• {label}" for label, _ in FORMATS.values())
-    await send_safe(
+    fmt_lines = "".join(f"<li>{_format_label(key)}</li>" for key in FORMATS)
+    await adeliver(
+        message.bot.token,
         message.chat.id,
-        "📥 <b>Capture:</b> forward/send a burst of messages (albums included). I group them "
-        "into one document.\n\n"
-        f"🎚 <b>Formats:</b>\n{fmt_lines}\n\n"
-        "🏷 <b>Title:</b> tap <i>Title (AI)</i> to generate a headline in a style you pick.\n\n"
-        "Commands:\n"
-        "/format — re-format the last captured batch\n"
-        "/settings — default format, media handling, Telegraph token",
+        "<p><b>{mail} Capture messages</b></p>"
+        "<p>Forward or send a batch of messages, including albums. They become one document.</p>"
+        + _GAP
+        + f"<p><b>{{grid}} Formats</b></p><ul>{fmt_lines}</ul>"
+        "<p>Tap <b>Title (AI)</b> to generate a headline in a style you pick.</p>"
+        + _GAP
+        + "<p><b>{question} Commands</b></p>"
+        "<ul><li>/format to reformat the last batch</li>"
+        "<li>/settings for the default format, media handling and Telegraph token</li></ul>",
     )
 
 
@@ -83,23 +112,25 @@ async def help_handler(message: Message):
 async def format_handler(message: Message):
     doc = get_doc(message.from_user.id)
     if not doc:
-        await send_safe(message.chat.id, "Nothing captured yet — forward me some messages first.")
+        await adeliver(
+            message.bot.token, message.chat.id,
+            "<p><b>{mail} Nothing captured yet</b></p><p>Forward some messages to get started.</p>",
+        )
         return
-    await send_safe(
-        message.chat.id,
-        f"Pick a format for the last <b>{len(doc.blocks)}</b> message(s):",
-        reply_markup=_format_keyboard(),
+    await asend_card(
+        message.bot.token, message.chat.id,
+        f"<p><b>{{mail}} Last capture</b></p><p>Choose an output for {len(doc.blocks)} captured messages.</p>"
+        + _GAP + _format_keyboard(),
     )
 
 
 @router.message()
 async def capture_handler(message: Message, state: FSMContext):
-    # defensive: let commands fall through to their handlers
     if message.text and message.text.startswith("/"):
         return
     batch = await get_message_aggregator().collect(message)
     if batch is None:
-        return  # folded into a batch an earlier call owns
+        return
 
     doc = capture_batch(batch)
     uid = message.from_user.id if message.from_user else message.chat.id
@@ -111,10 +142,11 @@ async def capture_handler(message: Message, state: FSMContext):
         await _dispatch(message, default, doc, prefs, state)
         return
 
-    await send_safe(
-        message.chat.id,
-        f"📥 Captured <b>{len(doc.blocks)}</b> message(s) · {doc.n_media} media. Format as:",
-        reply_markup=_format_keyboard(),
+    await asend_card(
+        message.bot.token, message.chat.id,
+        "<p><b>{mail} Capture ready</b></p>"
+        f"<p>{len(doc.blocks)} messages · {doc.n_media} media attachments</p>"
+        + _GAP + _format_keyboard(),
     )
 
 
@@ -123,22 +155,28 @@ async def on_format(cb: CallbackQuery, state: FSMContext):
     key = cb.data.split(":", 1)[1]
     doc = get_doc(cb.from_user.id)
     if not doc:
-        await cb.answer("Nothing captured — forward messages first.", show_alert=True)
+        await cb.answer("Nothing captured. Forward messages first.", show_alert=True)
         return
     if key not in FORMATS:
         await cb.answer("Unknown format.")
         return
-    await cb.answer(f"Rendering {key}…")
-    await _dispatch(cb.message, key, doc, get_prefs(cb.from_user.id), state)
+    await cb.answer(f"Rendering {_format_label(key)}…")
+    if await _dispatch(cb.message, key, doc, get_prefs(cb.from_user.id), state):
+        await _mark_done(cb)
 
 
 @router.callback_query(F.data == "title:")
 async def on_title(cb: CallbackQuery):
     if not get_doc(cb.from_user.id):
-        await cb.answer("Nothing captured — forward messages first.", show_alert=True)
+        await cb.answer("Nothing captured. Forward messages first.", show_alert=True)
         return
     await cb.answer()
-    await cb.message.answer("🏷 Pick a title style:", reply_markup=_title_keyboard())
+    result = await asend_card(
+        cb.bot.token, cb.message.chat.id,
+        "<p><b>{brush} Title (AI)</b></p><p>Choose a headline style.</p>" + _title_keyboard(),
+    )
+    if result.get("ok"):
+        await _mark_done(cb)
 
 
 @router.callback_query(F.data.startswith("titlestyle:"))
@@ -146,87 +184,112 @@ async def on_title_style(cb: CallbackQuery):
     style = cb.data.split(":", 1)[1]
     doc = get_doc(cb.from_user.id)
     if not doc:
-        await cb.answer("Nothing captured — forward messages first.", show_alert=True)
+        await cb.answer("Nothing captured. Forward messages first.", show_alert=True)
         return
     await cb.answer("Generating title…")
     try:
         title = await generate_title(doc, style)
-    except Exception as e:
-        await send_safe(cb.message.chat.id, f"⚠️ Couldn't generate a title: {e}")
+    except Exception:
+        log.exception("Title generation failed")
+        await _error(cb.message, "Couldn’t generate a title")
         return
-    doc.title_override = title  # stored doc is mutated in place
-    await send_safe(
-        cb.message.chat.id,
-        f"🏷 <b>{title}</b>\n\nUsed as the title for post / Telegraph / file outputs.",
-        reply_markup=_format_keyboard(),
+    doc.title_override = title
+    await _mark_done(cb)
+    await asend_card(
+        cb.bot.token, cb.message.chat.id,
+        f"<p><b>{{brush}} {link_words(escape(title))}</b></p>"
+        "<p>This title will appear on the post, Telegraph page and file exports.</p>"
+        + _GAP + _format_keyboard(),
     )
 
 
-async def _dispatch(message: Message, key: str, doc, prefs: dict, state: FSMContext) -> None:
+async def _error(message: Message, heading: str) -> None:
+    await adeliver(message.bot.token, message.chat.id, f"<p><b>{{warn}} {heading}</b></p>")
+
+
+async def _dispatch(message: Message, key: str, doc, prefs: dict, state: FSMContext) -> bool:
     if key == POST_KEY:
         try:
             plan = await send_as_post(message, doc)
-        except Exception as e:
-            await send_safe(message.chat.id, f"⚠️ Failed to build the post: {e}")
-            return
+        except Exception:
+            log.exception("Post delivery failed")
+            await _error(message, "Couldn’t build the post")
+            return False
         await _post_footer(message, plan)
-        return
+        return True
     await ensure_title(doc)
-    await _emit(message, key, doc, prefs)
+    return await _emit(message, key, doc, prefs)
 
 
 async def _post_footer(message: Message, plan) -> None:
-    """A separate control message under the post, so forwarding the post carries no buttons."""
+    """Keep the controls on their own card so the post can be forwarded without buttons."""
     if plan.n_messages <= 1:
-        text = "☝️ Post ready: forward it."
+        text = "<p>Forward the post above.</p>"
     else:
-        text = f"☝️ Post ready: {plan.n_messages} messages, in the original order. Select them and forward."
+        text = f"<p>Select all {plan.n_messages} parts above and forward them in order.</p>"
+    fit = ""
     if plan.overflow:
-        text += (
-            f"\n\nThe text is {plan.text_len} chars; Telegram allows {CAPTION_LIMIT} under photos, "
-            "so it went as its own message next to them. "
-            "<b>✂️ Fit into one post</b> shortens it with AI and keeps links, names, numbers and dates."
+        fit = (
+            "<p><b>{brush} Shorten the post</b></p>"
+            f"<p>The text is {plan.text_len} characters and Telegram allows {CAPTION_LIMIT} "
+            "under photos. Use AI to shorten it while keeping links, names, numbers and dates.</p>"
         )
-    await send_safe(message.chat.id, text, reply_markup=_format_keyboard(fit=plan.overflow, skip=POST_KEY))
+    await asend_card(
+        message.bot.token, message.chat.id,
+        "<p><b>{check} Post ready</b></p>" + text + _GAP + _format_keyboard(fit=fit, skip=POST_KEY),
+    )
 
 
 @router.callback_query(F.data == "fit:")
 async def on_fit(cb: CallbackQuery):
     doc = get_doc(cb.from_user.id)
     if not doc:
-        await cb.answer("Nothing captured — forward messages first.", show_alert=True)
+        await cb.answer("Nothing captured. Forward messages first.", show_alert=True)
         return
     await cb.answer("Shortening…")
     try:
         caption = await compress_post(doc)
-    except Exception as e:
-        await send_safe(cb.message.chat.id, f"⚠️ Couldn't shorten the text: {e}")
+    except Exception:
+        log.exception("Post shortening failed")
+        await _error(cb.message, "Couldn’t shorten the text")
         return
     plan = plan_compact(doc, caption)
     try:
         await send_plan(cb.message.chat.id, plan)
-    except Exception as e:
-        await send_safe(cb.message.chat.id, f"⚠️ Failed to build the post: {e}")
+    except Exception:
+        log.exception("Shortened post delivery failed")
+        await _error(cb.message, "Couldn’t build the post")
         return
-    await send_safe(
-        cb.message.chat.id,
-        "☝️ One post. The AI rewrote the text, so read it before forwarding.",
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text="↩️ Full text instead", callback_data=f"fmt:{POST_KEY}")]]
-        ),
+    await _mark_done(cb)
+    await asend_card(
+        cb.bot.token, cb.message.chat.id,
+        "<p><b>{check} Shortened post ready</b></p>"
+        "<p>Read the AI rewrite before forwarding. You can also use the full text.</p>"
+        + buttons.row_html(buttons.row([buttons.spec("Full text instead", data=f"fmt:{POST_KEY}", icon="retry")])),
     )
 
 
-async def _emit(message: Message, key: str, doc, prefs: dict) -> None:
+async def _emit(message: Message, key: str, doc, prefs: dict) -> bool:
+    label = _format_label(key)
     try:
         out = await produce(key, doc, prefs)
-    except Exception as e:
-        await send_safe(message.chat.id, f"⚠️ Failed to produce {key}: {e}")
-        return
-    if out.kind == "file" and out.data is not None:
-        await message.answer_document(
-            BufferedInputFile(out.data, filename=out.filename or "capture.txt"),
-            caption=f"{FORMATS[key][0]} · {doc.display_title}",
-        )
-    elif out.text:
-        await send_safe(message.chat.id, out.text)
+        if out.kind == "file" and out.data is not None:
+            card = f"<p><b>{{check}} {label} export</b></p><p>{link_words(escape(doc.display_title))}</p>"
+            await message.answer_document(
+                BufferedInputFile(out.data, filename=out.filename or "capture.txt"),
+                caption=caption_html(card),
+                parse_mode="HTML",
+            )
+            return True
+        if out.text:
+            url = out.text.rsplit("\n", 1)[-1].strip()
+            result = await adeliver(
+                message.bot.token, message.chat.id,
+                "<p><b>{check} Published to Telegraph</b></p>"
+                f'<p><a href="{escape(url)}">Open the Telegraph page</a></p>',
+            )
+            return bool(result.get("ok"))
+    except Exception:
+        log.exception("Formatter output failed for %s", key)
+        await _error(message, f"Couldn’t export {label}")
+    return False

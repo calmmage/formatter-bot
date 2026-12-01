@@ -15,12 +15,14 @@ Rules:
 Media is resent by file_id (no re-download).
 """
 
+import re
 from dataclasses import dataclass, field
 from typing import List, Optional
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InputMediaPhoto, InputMediaVideo
 from botspot.utils import get_bot
+from tg_kit import adeliver, icons_off, plain as card_plain, rich_to_standard_html
 
 from app.models import Block, CapturedDoc, MediaItem, MediaKind
 from app.renderers.post import (
@@ -30,7 +32,6 @@ from app.renderers.post import (
     title_header,
     visible_len,
 )
-from app.renderers.util import html_to_text
 
 MEDIAGROUP_MAX = 10
 CAPTION_LIMIT = 1024
@@ -179,6 +180,54 @@ def plan_compact(doc: CapturedDoc, caption_html: str) -> PostPlan:
 
 # --- sending ---
 
+_LINK_PARTS = re.compile(r"<(a|code|pre)\b[^>]*>.*?</\1>|<[^>]+>", re.S)
+_URL = re.compile(r'https?://(?:(?!&(?:quot|lt|gt|#x27);)[^\s<>"])+')
+_RAW_ANCHOR = re.compile(r"(<a\b[^>]*>)(https?://[^\s<>]+)(</a>)")
+_BLOCK_PARTS = re.compile(r"(<(pre|blockquote)\b[^>]*>.*?</\2>)", re.S)
+_LEADING_HEADING = re.compile(r"^(<b>[^<>\n]+</b>:?)\n+")
+
+
+def _word_link(match: re.Match[str]) -> str:
+    matched = match.group()
+    url = matched.rstrip(".,!?")
+    for opening, closing in (("(", ")"), ("[", "]")):
+        while url.endswith(closing) and url.count(closing) > url.count(opening):
+            url = url[:-1]
+    return f'<a href="{url}">Link</a>{matched[len(url):]}'
+
+
+def link_words(text: str) -> str:
+    """Give visible web URLs a link label while keeping existing markup and code."""
+    parts = []
+    end = 0
+    for match in _LINK_PARTS.finditer(text):
+        parts.append(_URL.sub(_word_link, text[end:match.start()]))
+        tag = match.group()
+        parts.append(_RAW_ANCHOR.sub(r"\1Link\3", tag) if match[1] == "a" else tag)
+        end = match.end()
+    parts.append(_URL.sub(_word_link, text[end:]))
+    return "".join(parts)
+
+
+def _post_card(text: str) -> str:
+    blocks = []
+    for i, part in enumerate(_BLOCK_PARTS.split(link_words(text))):
+        if i % 3 == 1:
+            blocks.append(part)
+        elif i % 3 == 0 and (body := part.strip()):
+            if heading := _LEADING_HEADING.match(body):
+                blocks.append(f"<p>{heading[1]}</p>")
+                body = body[heading.end():]
+            body = body.replace("\n", "<br>")
+            if body:
+                blocks.append(f"<p>{body}</p>")
+    return "".join(blocks)
+
+
+def caption_html(card: str) -> str:
+    """Render a card as a standard HTML caption for the native media methods."""
+    return rich_to_standard_html(icons_off(card))
+
 
 async def _send_single(bot, chat_id: int, m: MediaItem, caption: Optional[str], parse_mode):
     kw = dict(caption=caption, parse_mode=parse_mode) if caption else {}
@@ -199,12 +248,16 @@ async def _send_single(bot, chat_id: int, m: MediaItem, caption: Optional[str], 
 async def _send_op_once(bot, chat_id: int, op: Op, plain: bool) -> None:
     parse_mode = None if plain else "HTML"
     if op.kind == "text":
-        text = html_to_text(op.text) if plain else op.text
-        await bot.send_message(chat_id, text, parse_mode=parse_mode)
+        card = _post_card(op.text or "")
+        result = await adeliver(
+            bot.token, chat_id, card, limit=MESSAGE_LIMIT, auto_icons=False,
+        )
+        if not result.get("ok"):
+            raise RuntimeError(result.get("description") or "Post text delivery failed")
         return
-    caption = op.caption
+    caption = link_words(op.caption) if op.caption else None
     if caption and plain:
-        caption = html_to_text(caption)[:CAPTION_LIMIT]
+        caption = card_plain(caption)[:CAPTION_LIMIT]
     if len(op.items) == 1:
         await _send_single(bot, chat_id, op.items[0], caption, parse_mode)
         return
@@ -223,7 +276,7 @@ async def send_op(bot, chat_id: int, op: Op) -> None:
     try:
         await _send_op_once(bot, chat_id, op, plain=False)
     except TelegramBadRequest as e:
-        if "parse" not in str(e).lower() and "entit" not in str(e).lower():
+        if op.kind != "media" or ("parse" not in str(e).lower() and "entit" not in str(e).lower()):
             raise
         await _send_op_once(bot, chat_id, op, plain=True)
 
