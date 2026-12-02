@@ -34,6 +34,12 @@ Roadmap: Notion, PDF, Obsidian-vault drop. See `notes-ai/`.
 telegra.ph no longer accepts uploads, so media is hosted by **formatter-media** on home-nas
 (`nas/`): the bot uploads over the tailnet, readers load `https://home-nas.tail845ace.ts.net/m/<sha256>.<ext>`
 through Tailscale Funnel. Telegraph keeps an external `<video src>` and adds controls itself.
+
+On the bot, set `NAS_MEDIA_UPLOAD_URL` to the private write service URL,
+`NAS_MEDIA_PUBLIC_BASE` to the public `/m` base URL, and `NAS_MEDIA_TOKEN` to the write token.
+Telegraph uses text labels for media when any of these settings is missing, a download or upload
+fails, or an attachment is unsupported, such as a voice message.
+
 500 GB cap, least recently viewed (then biggest) evicted first. Every file is also archived to
 the admin's Google Drive (`formatter-bot/<YYYY-MM>/`) after `/drive login`.
 Checked 28 Nov 2026: Drive links can't be the embed source — photos load (re-encoded) but mp4
