@@ -1,4 +1,4 @@
-"""Tiny, dependency-free converters from Telegram-HTML to markdown / plaintext.
+"""Helpers for rendering captured Telegram messages.
 
 Telegram only emits a small, fixed tag set (b, strong, i, em, u, s, code, pre, a, br, blockquote),
 so a handful of regexes covers it without pulling in a full HTML parser.
@@ -6,9 +6,18 @@ so a handful of regexes covers it without pulling in a full HTML parser.
 
 import html as _html
 import re
+from collections.abc import Iterable, Iterator
+from itertools import groupby
+
+from app.models import Block
 
 _TAG = re.compile(r"<[^>]+>")
 _A = re.compile(r'<a\s+href="([^"]*)"\s*>(.*?)</a>', re.DOTALL | re.IGNORECASE)
+
+
+def group_by_sender(blocks: Iterable[Block]) -> Iterator[tuple[str | None, Iterator[Block]]]:
+    """Group consecutive blocks by trimmed sender, treating blank names as anonymous."""
+    return groupby(blocks, key=lambda block: (block.sender or "").strip() or None)
 
 
 def _unescape(text: str) -> str:

@@ -1,11 +1,12 @@
 """Capture + renderer tests. Run with the project venv (needs botspot + pydantic)."""
 
+import asyncio
 import datetime
 from types import SimpleNamespace
 
 from app.capture import capture_batch
 from app.models import Block, CapturedDoc, MediaItem, MediaKind
-from app.renderers import render_markdown, render_plaintext
+from app.renderers import render_html, render_markdown, render_plaintext
 from app.renderers.util import html_to_markdown, html_to_text
 
 
@@ -145,9 +146,37 @@ def test_plaintext_groups_consecutive_blocks_by_sender():
     assert render_plaintext(doc) == "Alice:\nfirst\nsecond\n\nBob:\nthird"
 
 
-def test_title_generation_uses_cheap_model(monkeypatch):
-    import asyncio
+def test_file_exports_group_consecutive_visible_blocks_by_sender():
+    base = datetime.datetime(2026, 1, 1, 9, 30)
+    messages = [
+        (" Alice ", "first"),
+        ("Bob", None),
+        ("Alice", "second"),
+        (" ", "third"),
+        (None, "fourth"),
+        ("Alice", "last"),
+    ]
+    doc = CapturedDoc(
+        user_id=1,
+        created_at=base,
+        title_override="Capture",
+        blocks=[
+            Block(message_id=i, ts=base, sender=sender, text_plain=text, text_html=text)
+            for i, (sender, text) in enumerate(messages, start=1)
+        ],
+    )
 
+    assert render_plaintext(doc) == "Alice:\nfirst\nsecond\n\nthird\nfourth\n\nAlice:\nlast"
+    assert render_markdown(doc) == "# Capture\n\n**Alice:**\nfirst\nsecond\n\nthird\nfourth\n\n**Alice:**\nlast\n"
+    html = asyncio.run(render_html(doc))
+    assert [line for line in html.splitlines() if line.startswith('<div class="block">')] == [
+        '<div class="block"><div class="meta">Alice:</div><div>first</div><div>second</div></div>',
+        '<div class="block"><div>third</div><div>fourth</div></div>',
+        '<div class="block"><div class="meta">Alice:</div><div>last</div></div>',
+    ]
+
+
+def test_title_generation_uses_cheap_model(monkeypatch):
     from app import titler
 
     captured = {}
@@ -166,8 +195,6 @@ def test_title_generation_uses_cheap_model(monkeypatch):
 
 
 def test_ensure_title_sets_generated_title(monkeypatch):
-    import asyncio
-
     from app import titler
 
     async def fake_generate_title(doc, style):
