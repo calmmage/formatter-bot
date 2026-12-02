@@ -100,19 +100,8 @@ def test_text_excerpt_joins_blocks():
 # --- post text builder ---
 
 
-def test_post_caption_html_leads_with_bold_title():
-    from app.renderers.post import post_caption_html, post_plaintext
-
-    doc = _doc_with_media()
-    doc.title_override = "My Title"
-    html = post_caption_html(doc)
-    assert html.startswith("<b>My Title</b>")
-    assert "hi" in html
-    assert post_plaintext(doc).startswith("My Title")
-
-
 def test_post_text_groups_consecutive_blocks_by_sender():
-    from app.renderers.post import post_caption_html, post_plaintext
+    from app.post import plan_post
 
     base = datetime.datetime(2026, 1, 1, 9, 30)
     doc = CapturedDoc(
@@ -126,8 +115,9 @@ def test_post_text_groups_consecutive_blocks_by_sender():
         ],
     )
 
-    assert post_plaintext(doc) == "My Title\n\nAlice:\nfirst\nsecond\n\nBob:\nthird"
-    assert post_caption_html(doc) == "<b>My Title</b>\n\n<b>Alice</b>:\nfirst\nsecond\n\n<b>Bob</b>:\nthird"
+    assert [op.text for op in plan_post(doc).ops] == [
+        "<b>My Title</b>\n\n<b>Alice</b>:\nfirst\nsecond\n\n<b>Bob</b>:\nthird"
+    ]
 
 
 def test_plaintext_groups_consecutive_blocks_by_sender():
