@@ -11,7 +11,6 @@ throwaway anonymous account.
 
 import asyncio
 import json
-from typing import Optional
 
 import httpx
 from loguru import logger
@@ -34,7 +33,7 @@ async def _get_token(client: httpx.AsyncClient, author: str) -> str:
     return r.json()["result"]["access_token"]
 
 
-def _embed_tag(item: MediaItem) -> Optional[str]:
+def _embed_tag(item: MediaItem) -> str | None:
     """Which Telegraph node a media item becomes: 'img', 'video', or None (text mention)."""
     if item.kind == MediaKind.photo:
         return "img"
@@ -48,7 +47,7 @@ def _embed_tag(item: MediaItem) -> Optional[str]:
     return None
 
 
-async def _host_media(item: MediaItem) -> Optional[dict]:
+async def _host_media(item: MediaItem) -> dict | None:
     """Upload a photo/video via the configured host; return its Telegraph node, or None."""
     host = get_image_host()
     tag = _embed_tag(item)
@@ -68,7 +67,7 @@ async def _host_media(item: MediaItem) -> Optional[dict]:
 
 async def publish_telegraph(
     doc: CapturedDoc,
-    access_token: Optional[str] = None,
+    access_token: str | None = None,
     author_name: str = "formatter-bot",
 ) -> str:
     """Publish and return the page URL."""
@@ -78,7 +77,7 @@ async def publish_telegraph(
         # Upload media up front, a few at a time, then lay the page out in message order.
         sem = asyncio.Semaphore(4)
 
-        async def hosted(item: MediaItem) -> Optional[dict]:
+        async def hosted(item: MediaItem) -> dict | None:
             async with sem:
                 try:
                     return await _host_media(item)
@@ -87,7 +86,8 @@ async def publish_telegraph(
                     return None
 
         items = [item for b in doc.blocks for item in b.media]
-        hosted_nodes = dict(zip(map(id, items), await asyncio.gather(*(hosted(i) for i in items))))
+        upload_results = await asyncio.gather(*(hosted(item) for item in items))
+        hosted_nodes = dict(zip(map(id, items), upload_results, strict=True))
 
         nodes: list = []
         for b in doc.blocks:
