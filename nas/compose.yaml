@@ -14,8 +14,9 @@ services:
       FORMATTER_MEDIA_MAX_GB: ${FORMATTER_MEDIA_MAX_GB:-500}
       FORMATTER_MEDIA_MIN_FREE_GB: ${FORMATTER_MEDIA_MIN_FREE_GB:-200}
     ports:
-      # Write API: NAS Tailscale IPv4 only (the bot reaches it from Coolify over the tailnet).
-      - "${FORMATTER_MEDIA_TAILNET_IP:?Set the NAS Tailscale IPv4 in .env}:8091:8091"
+      # Write API: bind 0.0.0.0 so NAS reboot never fails before tailscale0 assigns 100.100.152.42.
+      # The NAS sits behind LAN NAT and every route on :8091 requires Bearer FORMATTER_MEDIA_TOKEN.
+      - "8091:8091"
       # Read-only files: loopback only; Tailscale Funnel publishes it as https://home-nas.<tailnet>.ts.net/m/
       - "127.0.0.1:8092:8092"
     volumes:

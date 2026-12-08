@@ -26,6 +26,9 @@ class MediaItem(BaseModel):
     file_id: str
     file_name: Optional[str] = None
     mime_type: Optional[str] = None
+    duration: int | None = None
+    width: int | None = None
+    height: int | None = None
 
 
 class Block(BaseModel):

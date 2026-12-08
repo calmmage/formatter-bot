@@ -221,3 +221,120 @@ def test_capture_orders_by_message_id():
 
     doc = capture_batch([msg(3, "c"), msg(1, "a"), msg(2, "b")])
     assert [b.text_plain for b in doc.blocks] == ["a", "b", "c"]
+
+
+def test_video_note_voice_forbidden_falls_back_to_framed_video(monkeypatch):
+    from aiogram.exceptions import TelegramBadRequest
+    from aiogram.methods import SendVideoNote
+    from aiogram.types import BufferedInputFile
+
+    import app.post as post
+    import app.voice_fallback as vf
+
+    calls = []
+
+    async def fake_fetch(item):
+        return f"raw:{item.file_id}".encode()
+
+    async def fake_frame(data):
+        return b"framed:" + data
+
+    monkeypatch.setattr(vf, "fetch_bytes", fake_fetch)
+    monkeypatch.setattr(vf, "frame_video_note", fake_frame)
+
+    class Bot:
+        token = "123:test"
+
+        async def send_chat_action(self, chat_id, action):
+            calls.append(("action", action))
+
+        async def send_video_note(self, chat_id, file_id):
+            calls.append(("sendVideoNote", file_id))
+            raise TelegramBadRequest(
+                method=SendVideoNote(chat_id=chat_id, video_note=file_id),
+                message="Bad Request: VOICE_MESSAGES_FORBIDDEN",
+            )
+
+        async def send_video(self, chat_id, video, **kwargs):
+            assert isinstance(video, BufferedInputFile)
+            calls.append(("sendVideo", video.data, kwargs))
+
+        async def send_photo(self, chat_id, file_id, **kwargs):
+            calls.append(("sendPhoto", file_id, kwargs))
+
+    monkeypatch.setattr(post, "get_bot", Bot)
+    doc = _doc(
+        _b(1, None, MediaKind.video_note, sender="Petr Lavrov"),
+        _b(2, None, MediaKind.video_note, sender="Petr Lavrov"),
+        _b(3, "Ты уверен что ты не хочешь себе такой же дашборд?)", MediaKind.photo, sender="Petr Lavrov"),
+    )
+    asyncio.run(send_plan(291560340, plan_post(doc)))
+
+    methods = [c[0] for c in calls if c[0] != "action"]
+    # send_video_note fails once on the first note; the second skips straight to send_video.
+    assert methods == ["sendVideoNote", "sendVideo", "sendVideo", "sendPhoto"]
+    video_calls = [c for c in calls if c[0] == "sendVideo"]
+    assert [c[1] for c in video_calls] == [b"framed:raw:video_note1", b"framed:raw:video_note2"]
+    assert all(c[2]["supports_streaming"] is True and c[2]["width"] == 384 for c in video_calls)
+    photo_call = next(c for c in calls if c[0] == "sendPhoto")
+    assert photo_call[1] == "photo3" and "дашборд" in photo_call[2]["caption"]
+
+
+def test_voice_forbidden_falls_back_to_audio_with_caption(monkeypatch):
+    from aiogram.exceptions import TelegramBadRequest
+    from aiogram.methods import SendVoice
+    from aiogram.types import BufferedInputFile
+
+    import app.post as post
+    import app.voice_fallback as vf
+
+    calls = []
+
+    async def fake_fetch(item):
+        return b"ogg-bytes"
+
+    monkeypatch.setattr(vf, "fetch_bytes", fake_fetch)
+
+    class Bot:
+        token = "123:test"
+
+        async def send_voice(self, chat_id, file_id, **kwargs):
+            raise TelegramBadRequest(
+                method=SendVoice(chat_id=chat_id, voice=file_id),
+                message="Bad Request: VOICE_MESSAGES_FORBIDDEN",
+            )
+
+        async def send_audio(self, chat_id, audio, **kwargs):
+            assert isinstance(audio, BufferedInputFile)
+            calls.append((audio.data, kwargs))
+
+    monkeypatch.setattr(post, "get_bot", Bot)
+    asyncio.run(send_plan(42, plan_post(_doc(_b(1, "послушай", MediaKind.voice)))))
+
+    assert len(calls) == 1
+    assert calls[0][0] == b"ogg-bytes"
+    assert "послушай" in calls[0][1]["caption"]
+    assert calls[0][1]["parse_mode"] == "HTML"
+
+
+def test_dispatch_post_failure_still_offers_export_buttons(monkeypatch):
+    import app.router as router_mod
+
+    sent = []
+
+    async def boom(message, doc):
+        raise RuntimeError("telegram error")
+
+    async def fake_card(token, chat_id, html):
+        sent.append((chat_id, html))
+        return {"ok": True}
+
+    monkeypatch.setattr(router_mod, "send_as_post", boom)
+    monkeypatch.setattr(router_mod, "asend_card", fake_card)
+    msg = SimpleNamespace(bot=SimpleNamespace(token="123:t"), chat=SimpleNamespace(id=77))
+    ok = asyncio.run(router_mod._dispatch(msg, "post", _doc(_b(1, "hi")), {}, None))
+
+    assert ok is False
+    assert len(sent) == 1
+    assert "Couldn’t build the post" in sent[0][1]
+    assert "fmt:telegraph" in sent[0][1] and "fmt:markdown" in sent[0][1]

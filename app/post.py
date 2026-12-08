@@ -32,6 +32,11 @@ from app.renderers.post import (
     title_header,
     visible_len,
 )
+from app.voice_fallback import (
+    is_voice_forbidden,
+    send_video_note_as_video,
+    send_voice_as_audio,
+)
 
 MEDIAGROUP_MAX = 10
 CAPTION_LIMIT = 1024
@@ -229,7 +234,40 @@ def caption_html(card: str) -> str:
     return rich_to_standard_html(icons_off(card))
 
 
-async def _send_single(bot, chat_id: int, m: MediaItem, caption: Optional[str], parse_mode):
+async def _send_voice_or_note(
+    bot, chat_id: int, m: MediaItem, kw: dict, voice_forbidden: set[int] | None,
+) -> None:
+    is_note = m.kind == MediaKind.video_note
+    if voice_forbidden is not None and chat_id in voice_forbidden:
+        if is_note:
+            await send_video_note_as_video(bot, chat_id, m)
+        else:
+            await send_voice_as_audio(bot, chat_id, m, **kw)
+        return
+    try:
+        if is_note:
+            await bot.send_video_note(chat_id, m.file_id)  # no caption support
+        else:
+            await bot.send_voice(chat_id, m.file_id, **kw)
+    except TelegramBadRequest as e:
+        if not is_voice_forbidden(e):
+            raise
+        if voice_forbidden is not None:
+            voice_forbidden.add(chat_id)
+        if is_note:
+            await send_video_note_as_video(bot, chat_id, m)
+        else:
+            await send_voice_as_audio(bot, chat_id, m, **kw)
+
+
+async def _send_single(
+    bot,
+    chat_id: int,
+    m: MediaItem,
+    caption: str | None,
+    parse_mode,
+    voice_forbidden: set[int] | None = None,
+):
     kw = dict(caption=caption, parse_mode=parse_mode) if caption else {}
     if m.kind == MediaKind.photo:
         await bot.send_photo(chat_id, m.file_id, **kw)
@@ -239,13 +277,13 @@ async def _send_single(bot, chat_id: int, m: MediaItem, caption: Optional[str], 
         await bot.send_document(chat_id, m.file_id, **kw)
     elif m.kind == MediaKind.audio:
         await bot.send_audio(chat_id, m.file_id, **kw)
-    elif m.kind == MediaKind.voice:
-        await bot.send_voice(chat_id, m.file_id, **kw)
-    elif m.kind == MediaKind.video_note:
-        await bot.send_video_note(chat_id, m.file_id)  # no caption support
+    elif m.kind in (MediaKind.voice, MediaKind.video_note):
+        await _send_voice_or_note(bot, chat_id, m, kw, voice_forbidden)
 
 
-async def _send_op_once(bot, chat_id: int, op: Op, plain: bool) -> None:
+async def _send_op_once(
+    bot, chat_id: int, op: Op, plain: bool, voice_forbidden: set[int] | None = None,
+) -> None:
     parse_mode = None if plain else "HTML"
     if op.kind == "text":
         card = _post_card(op.text or "")
@@ -259,7 +297,7 @@ async def _send_op_once(bot, chat_id: int, op: Op, plain: bool) -> None:
     if caption and plain:
         caption = card_plain(caption)[:CAPTION_LIMIT]
     if len(op.items) == 1:
-        await _send_single(bot, chat_id, op.items[0], caption, parse_mode)
+        await _send_single(bot, chat_id, op.items[0], caption, parse_mode, voice_forbidden)
         return
     inputs = []
     for i, m in enumerate(op.items):
@@ -271,20 +309,21 @@ async def _send_op_once(bot, chat_id: int, op: Op, plain: bool) -> None:
     await bot.send_media_group(chat_id, inputs)
 
 
-async def send_op(bot, chat_id: int, op: Op) -> None:
+async def send_op(bot, chat_id: int, op: Op, voice_forbidden: set[int] | None = None) -> None:
     """Send one op; if Telegram rejects the HTML, resend it as plain text."""
     try:
-        await _send_op_once(bot, chat_id, op, plain=False)
+        await _send_op_once(bot, chat_id, op, plain=False, voice_forbidden=voice_forbidden)
     except TelegramBadRequest as e:
         if op.kind != "media" or ("parse" not in str(e).lower() and "entit" not in str(e).lower()):
             raise
-        await _send_op_once(bot, chat_id, op, plain=True)
+        await _send_op_once(bot, chat_id, op, plain=True, voice_forbidden=voice_forbidden)
 
 
 async def send_plan(chat_id: int, plan: PostPlan) -> None:
     bot = get_bot()
+    forbidden: set[int] = set()
     for op in plan.ops:
-        await send_op(bot, chat_id, op)
+        await send_op(bot, chat_id, op, voice_forbidden=forbidden)
 
 
 async def send_as_post(message, doc: CapturedDoc) -> PostPlan:

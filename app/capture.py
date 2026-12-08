@@ -33,11 +33,15 @@ def _media_item(att) -> Optional[MediaItem]:
     kind = _media_kind(att)
     if kind is None:
         return None
+    side = att.length if isinstance(att, VideoNote) else None
     return MediaItem(
         kind=kind,
         file_id=att.file_id,
         file_name=getattr(att, "file_name", None),
         mime_type=getattr(att, "mime_type", None),
+        duration=getattr(att, "duration", None),
+        width=getattr(att, "width", None) or side,
+        height=getattr(att, "height", None) or side,
     )
 
 

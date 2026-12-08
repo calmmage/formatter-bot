@@ -207,13 +207,23 @@ async def _error(message: Message, heading: str) -> None:
     await adeliver(message.bot.token, message.chat.id, f"<p><b>{{warn}} {heading}</b></p>")
 
 
+async def _post_error(message: Message) -> None:
+    await asend_card(
+        message.bot.token,
+        message.chat.id,
+        "<p><b>{warn} Couldn’t build the post</b></p>"
+        "<p>You can still export the captured messages in another format.</p>"
+        + _GAP + _format_keyboard(skip=POST_KEY),
+    )
+
+
 async def _dispatch(message: Message, key: str, doc, prefs: dict, state: FSMContext) -> bool:
     if key == POST_KEY:
         try:
             plan = await send_as_post(message, doc)
         except Exception:
             log.exception("Post delivery failed")
-            await _error(message, "Couldn’t build the post")
+            await _post_error(message)
             return False
         await _post_footer(message, plan)
         return True
@@ -258,7 +268,7 @@ async def on_fit(cb: CallbackQuery):
         await send_plan(cb.message.chat.id, plan)
     except Exception:
         log.exception("Shortened post delivery failed")
-        await _error(cb.message, "Couldn’t build the post")
+        await _post_error(cb.message)
         return
     await _mark_done(cb)
     await asend_card(
