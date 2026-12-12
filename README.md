@@ -47,8 +47,8 @@ One canonical `CapturedDoc` (ordered `Block`s of text + media); every format is 
 ## Run
 ```bash
 cp example.env .env   # set TELEGRAM_BOT_TOKEN; BOTSPOT_MESSAGE_AGGREGATOR_ENABLED=true is required
-poetry install
-poetry run python run.py
+uv sync
+uv run python run.py
 ```
 
 > **Note:** requires a botspot version that includes the `message_aggregator` component
@@ -56,6 +56,6 @@ poetry run python run.py
 
 ## Tests
 ```bash
-poetry run pytest
+uv run pytest
 uv run --with pytest --with aiohttp pytest -q nas   # formatter-media
 ```

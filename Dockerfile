@@ -1,24 +1,21 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.13-slim-bookworm
 
 WORKDIR /app
 
-# Install system dependencies
+# Install system dependencies (git for uv git deps; ffmpeg + fonts-dejavu-core for circle_frame)
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl ffmpeg fonts-dejavu-core && \
-    rm -rf /var/lib/apt/lists/*
+    apt-get install -y --no-install-recommends ca-certificates curl ffmpeg fonts-dejavu-core git && \
+    rm -rf /var/lib/apt/lists/* && \
+    pip install --no-cache-dir uv
 
-# Install poetry
-RUN pip install --no-cache-dir poetry
-
-# Copy the entire project files
+# Copy project files
 COPY . .
 
-# Configure poetry and install dependencies
-RUN poetry config virtualenvs.create false 
-RUN poetry install --only main,extras
+# Install runtime dependencies from uv.lock
+RUN uv sync --frozen --no-group dev --no-group test --no-group docs
 
-# Copy application code
-COPY app/ .
+# Ensure vendored tg_kit is also importable from /app root
+COPY app/tg_kit ./tg_kit
 
 # Run the bot
-CMD ["poetry", "run", "python", "run.py"]
+CMD ["uv", "run", "--no-sync", "python", "run.py"]
