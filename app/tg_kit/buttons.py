@@ -151,7 +151,7 @@ def advance(
 _ROW_RE = re.compile(r"(<tg-button-row\b[^>]*>)(.*?)(</tg-button-row>)", re.S)
 _TRAILING_DONE_RE = re.compile(rf"\s*<{DONE_WRAP}\b[^>]*>(.*?)</{DONE_WRAP}>", re.S | re.I)
 _CONTAINER_RE = re.compile(r"<(tg-button-row|footer|p)\b[^>]*>(.*?)</\1>", re.S | re.I)
-_BTN_RE = re.compile(r"<tg-button\b([^>]*)>(.*?)</tg-button>", re.S)
+_BTN_RE = re.compile(r"<tg-button(?=\s|>)([^>]*)>(.*?)</tg-button>", re.S)
 _ATTR_RE = re.compile(r'(\w[\w-]*)="([^"]*)"')
 _EMOJI_RE = re.compile(r"<tg-emoji\b[^>]*>.*?</tg-emoji>\s*")
 _KIND = {"callback_data": "callback_data", "url": "url", "copy_text": "copy_text"}

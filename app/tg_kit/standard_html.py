@@ -118,7 +118,7 @@ def _has_button_in_details(text: str) -> bool:
     return False
 
 
-_TG_BUTTON_OPEN_RE = re.compile(r"<tg-button\b([^>]*)>(.*?)</tg-button>", re.S | re.I)
+_TG_BUTTON_OPEN_RE = re.compile(r"<tg-button(?=\s|>)([^>]*)>(.*?)</tg-button>", re.S | re.I)
 _STYLE_ATTR_RE = re.compile(r'\bstyle="(primary|success|danger)"')
 _EMOJI_ID_RE = re.compile(r'emoji-id="(\d+)"')
 

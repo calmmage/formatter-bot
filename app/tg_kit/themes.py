@@ -136,7 +136,7 @@ _ALL_KNOWN_FALLBACKS: dict[str, str] = (
     | {v[0]: v[1] for t in THEMES.values() for v in t.badge_icons.values()}
 )
 
-_TG_BUTTON_RE = re.compile(r"(<tg-button\b[^>]*>)(.*?)(</tg-button>)", re.S)
+_TG_BUTTON_RE = re.compile(r"(<tg-button(?=\s|>)[^>]*>)(.*?)(</tg-button>)", re.S)
 _TG_EMOJI_ID_RE = re.compile(r'<tg-emoji\s+emoji-id="(\d+)">(.*?)</tg-emoji>', re.S)
 _STYLE_ATTR_RE = re.compile(r'\bstyle="(primary|success|danger|link)"')
 
