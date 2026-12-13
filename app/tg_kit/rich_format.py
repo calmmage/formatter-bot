@@ -5,7 +5,7 @@ import html as _html
 import re
 import uuid
 
-from . import icons, no_emoji
+from . import icons, no_emoji, themes
 from ._blocks import FOLD_LIMIT, fold, icons_off, icons_on, normalize, plain, squeeze, visible_len
 from .heading_icons import ensure_heading_icons
 from .standard_html import rich_to_standard_html
@@ -19,9 +19,6 @@ SENTENCE_RE = re.compile(r"(?<=[.!?…])\s+(?=[А-ЯЁA-Z«\d])")
 INLINE_NUM_RE = re.compile(r"(?:^|(?<=\s))(\d{1,2})[).]\s+")
 BULLET_RE = re.compile(r"^[•\-–]\s+")
 LONG_PARAGRAPH = 240
-_ICON_FALLBACK = {v[0]: v[1] for v in icons.ICONS.values()} | {
-    icons.ON_COLOR[n]: icons.ICONS[n][1] for n in icons.ON_COLOR
-}
 
 __all__ = [
     "FOLD_LIMIT",
@@ -101,8 +98,8 @@ def prose(text: str) -> str:
     return "".join(out)
 
 
-def prepare(text: str, limit: int = FOLD_LIMIT, *, auto_icons: bool | str = True) -> str:
-    """Normalize, attach semantic heading icons (`True` or `'first'`), and auto-fold overflow."""
+def prepare(text: str, limit: int = FOLD_LIMIT, *, auto_icons: bool | str = "first") -> str:
+    """Normalize, attach semantic heading icons (`'first'` default, `True`, or `False`), and auto-fold overflow."""
     normalized = squeeze(normalize(text))
     if normalized and auto_icons:
         normalized = ensure_heading_icons(normalized, first_only=(auto_icons == "first"))
@@ -122,7 +119,7 @@ def _button_html(button: dict) -> str | None:
         return None
     style = f' style="{esc(btn["style"])}"' if btn.get("style") else ""
     icon_id = btn.get("icon_custom_emoji_id")
-    mark = f'<tg-emoji emoji-id="{esc(icon_id)}">{_ICON_FALLBACK.get(icon_id, "•")}</tg-emoji> ' if icon_id else ""
+    mark = f'<tg-emoji emoji-id="{esc(icon_id)}">{themes.icon_fallback(icon_id)}</tg-emoji> ' if icon_id else ""
     return f"<tg-button {kind}{style}>{mark}{_html.escape(btn.get('text') or '')}</tg-button>"
 
 
@@ -215,14 +212,18 @@ def deliver(
     message_id: int | None = None,
     log=None,
     limit: int = FOLD_LIMIT,
-    auto_icons: bool | str = True,
+    auto_icons: bool | str = "first",
     extra: dict | None = None,
     buttons_inside: bool = False,
+    theme: str | themes.BotTheme | None = None,
+    bot_id: int | str | None = None,
 ) -> dict:
     """Deliver message via 5-step fallback: rich(icons) -> rich(bare) -> HTML(icons) -> HTML(bare) -> plain."""
     html_text = prepare(text, limit, auto_icons=auto_icons)
     if not html_text:
         return {"ok": False, "description": "empty message"}
+    bot_theme = themes.resolve_theme(theme, bot_id=bot_id, api=api)
+    themed_markup = themes.apply_theme_markup(markup, bot_theme) if markup else None
 
     def safe_api(method: str, payload: dict) -> dict:
         try:
@@ -230,18 +231,19 @@ def deliver(
         except OSError as exc:
             return {"ok": False, "description": f"network: {exc}"}
 
-    kb = keyboard_html(markup) if markup and buttons_inside else None
-    base = _base_payload(chat_id, reply_to, None if kb else markup, thread, silent, message_id, extra)
-    fallback_base = {**base, "reply_markup": markup} if kb else base
-    if not markup:
+    kb = keyboard_html(themed_markup) if themed_markup and buttons_inside else None
+    base = _base_payload(chat_id, reply_to, None if kb else themed_markup, thread, silent, message_id, extra)
+    fallback_base = {**base, "reply_markup": themed_markup} if kb else base
+    themed_body = themes.apply_theme_html(icons_on(html_text, theme=bot_theme), bot_theme)
+    if not themed_markup:
         from .buttons import extract  # lazy: buttons imports rich_format
 
-        if inside := extract(html_text):
+        if inside := extract(themed_body):
             fallback_base = {**base, "reply_markup": inside}
-    rich_icons = icons_on(html_text + (kb or ""))
+    rich_icons = themed_body + (kb or "")
     if (res := _try_rich_variants(safe_api, "editMessageText" if message_id else "sendRichMessage", base, rich_icons, log)) is not None:
         return res
-    if (res := _try_standard_html(safe_api, fallback_base, message_id, icons_on(html_text), log)) is not None:
+    if (res := _try_standard_html(safe_api, fallback_base, message_id, themed_body, log)) is not None:
         return res
 
     first = None
@@ -257,10 +259,19 @@ def deliver(
     return first or {"ok": False, "description": "delivery failed"}
 
 
-def deliver_guest(api, query_id: str, text: str, log=None, auto_icons: bool | str = True) -> dict:
+def deliver_guest(
+    api,
+    query_id: str,
+    text: str,
+    log=None,
+    auto_icons: bool | str = "first",
+    theme: str | themes.BotTheme | None = None,
+    bot_id: int | str | None = None,
+) -> dict:
     """Deliver answerGuestQuery using the same rich-then-plain fallback chain."""
     html_text = prepare(text, auto_icons=auto_icons)
-    rich_icons = icons_on(html_text)
+    bot_theme = themes.resolve_theme(theme, bot_id=bot_id, api=api)
+    rich_icons = themes.apply_theme_html(icons_on(html_text, theme=bot_theme), bot_theme)
     bare = icons_off(rich_icons)
     variants: list[dict] = [{"rich_message": {"html": rich_icons}}]
     if bare != rich_icons:

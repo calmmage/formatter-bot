@@ -33,14 +33,17 @@ def _post(token: str, method: str, payload: dict, timeout: float) -> dict:
             return {"ok": False, "description": f"http {exc.code}"}
 
 
-def http_api(token: str, timeout: float = 40) -> Api:
-    """-> `api(method, payload)` returning Telegram's own answer; network failures read the same way."""
+class _HttpApi:
+    def __init__(self, token: str, timeout: float = 40) -> None:
+        self._token = token
+        self._timeout = timeout
+        self.bot_id = token.split(":", 1)[0]
 
-    def api(method: str, payload: dict | None = None) -> dict:
+    def __call__(self, method: str, payload: dict | None = None) -> dict:
         data: dict = {}
         for _ in range(2):
             try:
-                data = _post(token, method, payload or {}, timeout)
+                data = _post(self._token, method, payload or {}, self._timeout)
             except (OSError, ValueError) as exc:
                 return {"ok": False, "description": f"network: {type(exc).__name__}"}
             pause = (data.get("parameters") or {}).get("retry_after")
@@ -48,12 +51,16 @@ def http_api(token: str, timeout: float = 40) -> Api:
                 break
             time.sleep(pause + 0.5)
         if not data.get("ok"):
-            data["description"] = str(data.get("description") or "").replace(token, "[token]")
+            data["description"] = str(data.get("description") or "").replace(self._token, "[token]")
         return data
 
-    return api
+
+def http_api(token: str, timeout: float = 40) -> Api:
+    """-> `api(method, payload)` returning Telegram's own answer; network failures read the same way."""
+    return _HttpApi(token, timeout)
 
 
 async def adeliver(token: str, chat_id: int | None, text: str, **kw) -> dict:
     """`deliver` for async bots: `await adeliver(bot.token, chat_id, html, message_id=...)`."""
+    kw.setdefault("bot_id", token.split(":", 1)[0])
     return await asyncio.to_thread(deliver, http_api(token), chat_id, text, **kw)

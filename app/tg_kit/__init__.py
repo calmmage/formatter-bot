@@ -1,7 +1,22 @@
 """Shared tg-kit formatting, semantic heading icons, and Telegram HTML helpers."""
 from __future__ import annotations
 
-from . import buttons, heading_icons, icons, memory, no_emoji, rich_format, shared_cards, standard_html, transport
+from . import (
+    app_menu,
+    buttons,
+    decision_store,
+    decision_sync,
+    decisions,
+    heading_icons,
+    icons,
+    memory,
+    no_emoji,
+    rich_format,
+    shared_cards,
+    standard_html,
+    themes,
+    transport,
+)
 from .heading_icons import auto_first_icon, ensure_heading_icons, infer_heading_icon
 from .memory import amark_done, asend_card, mark_done, send_card
 from .minimalism import ValidationResult, validate_upgrade
@@ -21,15 +36,21 @@ from .rich_format import (
     visible_len,
 )
 from .standard_html import lint_rich_html, rich_to_standard_html
+from .themes import BotTheme, resolve_theme, set_bot_theme
 from .transport import adeliver, http_api
 
 __all__ = [
+    "BotTheme",
     "ValidationResult",
     "adeliver",
     "amark_done",
+    "app_menu",
     "asend_card",
     "auto_first_icon",
     "buttons",
+    "decision_store",
+    "decision_sync",
+    "decisions",
     "deliver",
     "deliver_guest",
     "deliver_private",
@@ -51,11 +72,14 @@ __all__ = [
     "plain",
     "prepare",
     "prose",
+    "resolve_theme",
     "rich_format",
     "rich_to_standard_html",
     "send_card",
+    "set_bot_theme",
     "shared_cards",
     "standard_html",
+    "themes",
     "transport",
     "validate_upgrade",
     "visible_len",

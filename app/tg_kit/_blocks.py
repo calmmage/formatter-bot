@@ -5,7 +5,7 @@ import html as _html
 import re
 from html.parser import HTMLParser
 
-from . import icons
+from . import icons, themes
 
 FOLD_LIMIT = 600
 FOLD_LABEL = "Подробнее"
@@ -33,9 +33,9 @@ def _outside_raw(text: str, fn) -> str:
     return "".join(out)
 
 
-def icons_on(html_text: str) -> str:
+def icons_on(html_text: str, *, theme: str | themes.BotTheme | None = None) -> str:
     """Replace `{name}` placeholders outside `<code>`/`<pre>` with `<tg-emoji>`."""
-    return _outside_raw(html_text, lambda s: ICON_RE.sub(lambda m: icons.tag(m.group(1)), s))
+    return _outside_raw(html_text, lambda s: ICON_RE.sub(lambda m: icons.tag(m.group(1), theme=theme), s))
 
 
 def icons_off(html_text: str) -> str:
@@ -184,7 +184,11 @@ def _split_list(chunk: str, room: int) -> tuple[str, str] | None:
 
 
 def _is_question(chunk: str) -> bool:
-    return bool(HEAD_BLOCK_RE.match(chunk)) and ("{question}" in chunk or icons.ICONS["question"][0] in chunk)
+    if not HEAD_BLOCK_RE.match(chunk):
+        return False
+    if "{question}" in chunk or icons.ICONS["question"][0] in chunk:
+        return True
+    return any(t.badge_icons.get("question", ("",))[0] in chunk for t in themes.THEMES.values() if "question" in t.badge_icons)
 
 
 def _partition_blocks(blocks: list[tuple[str, str]], room: int) -> tuple[list[str], list[str], list[str]]:

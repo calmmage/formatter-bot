@@ -97,8 +97,8 @@ def _spans(text: str) -> list | str:
     return out if any(isinstance(x, str) and x.strip() for x in out) else text
 
 
-def button_dict(button: dict) -> dict:
-    """Upgrade a button dict's leading emoji into `icon_custom_emoji_id` and style."""
+def button_dict(button: dict, *, auto_style: bool = False) -> dict:
+    """Upgrade a button dict's leading emoji into `icon_custom_emoji_id` without auto-coloring."""
     text = button.get("text")
     if not isinstance(text, str) or not text or button.get("icon_custom_emoji_id"):
         return button
@@ -107,7 +107,7 @@ def button_dict(button: dict) -> dict:
     name = name_of(matched.group(0)) if matched else None
     rest = strip(text)
     if name and rest != text and rest.strip():
-        style = out.get("style") or icons.BUTTON_STYLE.get(name)
+        style = out.get("style") or (icons.BUTTON_STYLE.get(name) if auto_style else None)
         if style:
             out["style"] = style
         icon_id = icons.button_icon(name, style)

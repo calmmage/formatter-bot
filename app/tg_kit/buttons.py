@@ -1,4 +1,4 @@
-"""Petr's button rows, 1 Dec 2026: compact, one bright green per group of three, the rest dim.
+"""Petr's button rows: compact, one bright CTA per button group, the rest calm default pills.
 
 A tap that worked greys the tapped button (still works) and makes the next one bright.
 Live Bot API note: `<tg-button-row>` drops `style="link"`, while inline text blocks preserve it,
@@ -9,10 +9,11 @@ from __future__ import annotations
 import html as _html
 import re
 
-from . import icons
+from . import icons, themes
 from .rich_format import _button_html
+from .themes import BRIGHT_STYLES
 
-BRIGHT = "success"
+BRIGHT = "primary"
 DONE = "link"
 DONE_WRAP = "footer"
 PER_ROW = 3
@@ -25,8 +26,9 @@ def spec(
     url: str | None = None,
     copy_text: str | None = None,
     icon: str | None = None,
+    style: str | None = None,
 ) -> dict:
-    """One button: exactly one of `data` (<=64 bytes), `url`, or `copy_text`; `icon` is a tg-kit icon."""
+    """One button: exactly one of `data` (<=64 bytes), `url`, or `copy_text`; optional `icon` and `style`."""
     provided = [(k, v) for k, v in (("callback_data", data), ("url", url), ("copy_text", copy_text)) if v]
     if len(provided) != 1:
         raise ValueError("give exactly one of data, url, or copy_text")
@@ -34,7 +36,11 @@ def spec(
         raise ValueError(f"callback data over 64 bytes: {data!r}")
     if icon and icon not in icons.ICONS:
         raise ValueError(f"unknown tg-kit icon {icon!r}; see tg_kit/icons.json")
+    if style is not None and style not in BRIGHT_STYLES:
+        raise ValueError(f"unknown button style {style!r}; expected one of {sorted(BRIGHT_STYLES)}")
     out: dict = {"text": text, "icon": icon}
+    if style:
+        out["style"] = style
     field, value = provided[0]
     out[field] = {"text": value} if field == "copy_text" else value
     return out
@@ -47,32 +53,66 @@ def key(button: dict) -> str:
     return button.get("callback_data") or button.get("url") or ""
 
 
-def _render(button: dict, state: str) -> dict:
+def _resolve_bright_style(theme: str | themes.BotTheme | None, bright_style: str | None) -> str:
+    if bright_style in BRIGHT_STYLES:
+        return bright_style
+    if theme is not None:
+        return themes.resolve_theme(theme).bright_style
+    return themes.resolve_theme().bright_style
+
+
+def _render(button: dict, state: str, *, bright_style: str = BRIGHT, theme: str | themes.BotTheme | None = None) -> dict:
     out = {k: v for k, v in button.items() if k != "icon"}
     if state == "done":
+        out.pop("style", None)
         if "callback_data" in out:
             out["style"] = DONE
         return out
-    style = BRIGHT if state == "bright" else None
+    style = out.get("style") or (bright_style if state == "bright" else None)
     if style:
         out["style"] = style
-    icon_id = icons.button_icon(button["icon"], style) if button.get("icon") else None
+    icon_id = icons.button_icon(button["icon"], style, theme=theme) if button.get("icon") else None
     if icon_id:
         out["icon_custom_emoji_id"] = icon_id
     return out
 
 
-def row(specs: list[dict], done: set[str] | frozenset[str] = frozenset(), bright: str | None = None) -> list[dict]:
-    """Bot API buttons for one group: one bright (`bright` key, else first not done), done ones greyed."""
+def row(
+    specs: list[dict],
+    done: set[str] | frozenset[str] = frozenset(),
+    bright: str | None = None,
+    *,
+    theme: str | themes.BotTheme | None = None,
+    bright_style: str | None = None,
+) -> list[dict]:
+    """Bot API buttons for one group: one bright (`bright` key, else first not done; `bright=""` = all dim)."""
     open_keys = [key(b) for b in specs if key(b) not in done]
-    lit = bright if bright in open_keys else (open_keys[0] if open_keys else None)
+    lit = None if bright == "" else (bright if bright in open_keys else (open_keys[0] if open_keys else None))
+    resolved = _resolve_bright_style(theme, bright_style)
     states = ["done" if key(b) in done else "bright" if key(b) == lit else "dim" for b in specs]
-    return [_render(b, s) for b, s in zip(specs, states, strict=True)]
+    return [_render(b, s, bright_style=resolved, theme=theme) for b, s in zip(specs, states, strict=True)]
 
 
-def rows(specs: list[dict], done: set[str] | frozenset[str] = frozenset(), per_row: int = PER_ROW) -> list[list[dict]]:
-    """Split into groups of ≤3, each with its own bright button."""
-    return [row(specs[i : i + per_row], done) for i in range(0, len(specs), per_row)]
+def rows(
+    specs: list[dict],
+    done: set[str] | frozenset[str] = frozenset(),
+    per_row: int = PER_ROW,
+    *,
+    bright_per_row: bool = False,
+    theme: str | themes.BotTheme | None = None,
+    bright_style: str | None = None,
+) -> list[list[dict]]:
+    """Split into rows of <=per_row; lights ONLY the first active button across the group by default."""
+    out: list[list[dict]] = []
+    lit_any = False
+    for i in range(0, len(specs), per_row):
+        chunk = specs[i : i + per_row]
+        dim_row = "" if (lit_any and not bright_per_row) else None
+        rendered = row(chunk, done, bright=dim_row, theme=theme, bright_style=bright_style)
+        if any(b.get("style") in BRIGHT_STYLES for b in rendered):
+            lit_any = True
+        out.append(rendered)
+    return out
 
 
 def row_html(buttons: list[dict], align: str = "left") -> str:
@@ -167,15 +207,24 @@ def _is_already_done_link(html_text: str, clicked_data: str) -> bool:
 
 def _update_active_row(open_tag: str, row_inner: str, close_tag: str, hit: int, matches: list[re.Match[str]]) -> tuple[str, str]:
     parsed = [_attrs_of(bm.group(1)) for bm in matches]
-    was_bright = parsed[hit].get("style") == BRIGHT
-    other_bright = any(i != hit and a.get("style") == BRIGHT for i, a in enumerate(parsed))
+    hit_style = parsed[hit].get("style")
+    was_bright = hit_style in BRIGHT_STYLES
+    other_bright = any(i != hit and a.get("style") in BRIGHT_STYLES for i, a in enumerate(parsed))
+    promote_style = hit_style if hit_style in ("primary", "success") else BRIGHT
     order = list(range(hit + 1, len(parsed))) + list(range(0, hit))
     promote = next((i for i in order if parsed[i].get("style") != DONE), None) if (was_bright or not other_bright) else None
-    kept = [
-        _render_btn_tag(bm.group(1), bm.group(2), BRIGHT) if i == promote else bm.group(0)
-        for i, bm in enumerate(matches)
-        if i != hit
-    ]
+    kept: list[str] = []
+    for i, bm in enumerate(matches):
+        if i == hit:
+            continue
+        if i == promote:
+            inner = bm.group(2)
+            em = re.search(r'emoji-id="(\d+)"', inner)
+            if em and themes.is_clashing_button_icon(em.group(1), promote_style):
+                inner = _EMOJI_RE.sub("", inner, count=1)
+            kept.append(_render_btn_tag(bm.group(1), inner, promote_style))
+        else:
+            kept.append(bm.group(0))
     data_val = _html.escape(parsed[hit].get("data", ""), quote=True)
     label = _html.escape(_plain_label(matches[hit].group(2)))
     done_tag = f'<tg-button type="callback_data" data="{data_val}" style="{DONE}">{label}</tg-button>'

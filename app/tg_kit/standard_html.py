@@ -4,6 +4,8 @@ from __future__ import annotations
 import html as _html
 import re
 
+from . import themes
+
 _DETAILS_RE = re.compile(r"<details\b[^>]*>(.*?)</details>", re.S | re.I)
 _SUMMARY_RE = re.compile(r"<summary\b[^>]*>(.*?)</summary>", re.S | re.I)
 _UL_RE = re.compile(r"<ul\b[^>]*>(.*?)</ul>", re.S | re.I)
@@ -20,10 +22,8 @@ _FIGCAP_RE = re.compile(r"<figcaption\b[^>]*>(.*?)</figcaption>", re.S | re.I)
 _FIGURE_RE = re.compile(r"</?figure\b[^>]*>|<tg-document\b[^>]*>(?:</tg-document>)?", re.I)
 _H_TAG_RE = re.compile(r"<h[1-6]\b", re.I)
 _TG_USER_BTN_RE = re.compile(r"tg://user\?id=", re.I)
-_BUTTON_IN_DETAILS_RE = re.compile(
-    r"<details\b[^>]*>.*?(?:<button\b|<tg-button\b|\"buttons\").*?</details>",
-    re.S | re.I,
-)
+_DETAILS_TAG_RE = re.compile(r"<(/?)details\b[^>]*>", re.I)
+_BUTTON_RE = re.compile(r"<button\b|<tg-button\b|\"buttons\"", re.I)
 
 
 def _strip_inner_blocks(body: str) -> str:
@@ -103,6 +103,37 @@ def visible_text(html_text: str) -> str:
     return _html.unescape(re.sub(r"\s+", " ", stripped)).strip()
 
 
+def _has_button_in_details(text: str) -> bool:
+    """True when a button sits inside a `<details>` block, at any nesting depth."""
+    depth = start = 0
+    for tag in _DETAILS_TAG_RE.finditer(text):
+        if not tag.group(1):
+            if depth == 0:
+                start = tag.end()
+            depth += 1
+        elif depth:
+            depth -= 1
+            if depth == 0 and _BUTTON_RE.search(text, start, tag.start()):
+                return True
+    return False
+
+
+_TG_BUTTON_OPEN_RE = re.compile(r"<tg-button\b([^>]*)>(.*?)</tg-button>", re.S | re.I)
+_STYLE_ATTR_RE = re.compile(r'\bstyle="(primary|success|danger)"')
+_EMOJI_ID_RE = re.compile(r'emoji-id="(\d+)"')
+
+
+def _has_clashing_button_icon(html_text: str) -> bool:
+    for m in _TG_BUTTON_OPEN_RE.finditer(html_text):
+        sm = _STYLE_ATTR_RE.search(m.group(1))
+        if not sm:
+            continue
+        em = _EMOJI_ID_RE.search(m.group(2))
+        if em and themes.is_clashing_button_icon(em.group(1), sm.group(1)):
+            return True
+    return False
+
+
 def lint_rich_html(html_text: str, max_visible: int = 600) -> list[str]:
     """Validate Lev's card rules against prepared rich HTML."""
     issues: list[str] = []
@@ -110,12 +141,14 @@ def lint_rich_html(html_text: str, max_visible: int = 600) -> list[str]:
         return ["empty message"]
     if _H_TAG_RE.search(html_text):
         issues.append("serif h1-h6 heading found; use <p><b>...</b></p>")
-    if _BUTTON_IN_DETAILS_RE.search(html_text):
+    if _has_button_in_details(html_text):
         issues.append("interactive buttons inside <details> are forbidden")
     if _TG_USER_BTN_RE.search(html_text):
         issues.append("tg://user?id= links fail on fresh devices")
     if html_text.count("<details") != html_text.count("</details>"):
         issues.append("unbalanced <details> tags")
+    if _has_clashing_button_icon(html_text):
+        issues.append("clashing colored icon inside colored <tg-button>")
     vlen = len(visible_text(html_text))
     if vlen > max_visible:
         issues.append(f"visible text {vlen} > {max_visible} chars")
