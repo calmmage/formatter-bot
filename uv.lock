@@ -971,7 +971,7 @@ wheels = [
 
 [[package]]
 name = "formatter-bot"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "." }
 default-groups = ["dev", "docs", "extras", "test"]
 dependencies = [

@@ -52,7 +52,7 @@ def test_text_and_photos_become_one_album_with_caption():
     plan = plan_post(doc)
     assert _shape(plan) == ["photo+photo|cap"]
     assert not plan.overflow
-    assert "<b>Саша</b>:\nподарите своей женщине\nмиссия NASA на Титан" == plan.ops[0].caption
+    assert plan.ops[0].caption == "<b>Саша</b>:\nподарите своей женщине\nмиссия NASA на Титан"
 
 
 def test_video_note_keeps_its_place_between_texts():
@@ -109,6 +109,15 @@ def test_very_long_text_is_split_between_messages():
     assert all(visible_len(op.text) <= MESSAGE_LIMIT for op in plan.ops)
     joined = "\n".join(op.text for op in plan.ops)
     assert all(f"{i} " in joined for i in range(1, 11))
+
+
+def test_long_emoji_message_splits_at_utf16_boundary():
+    text = "🙂" * (MESSAGE_LIMIT // 2 - 1) + "ok"
+    plan = plan_post(_doc(_b(1, text, sender="Alice")))
+
+    assert _shape(plan) == ["text", "text"]
+    assert all(visible_len(op.text) <= MESSAGE_LIMIT for op in plan.ops)
+    assert "".join(op.text for op in plan.ops) == f"Alice:\n{text}"
 
 
 def test_more_than_ten_photos_are_all_sent():
