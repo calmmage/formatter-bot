@@ -98,17 +98,3 @@ def pack_units(units: list[Unit], limit: int) -> list[str]:
 
 def title_header(doc: CapturedDoc) -> str | None:
     return f"<b>{_html.escape(doc.title_override)}</b>" if doc.title_override else None
-
-
-def post_caption_html(doc: CapturedDoc) -> str:
-    """Whole post body as HTML (title only if the user asked for one)."""
-    body = join_units(text_units(doc.blocks))
-    header = title_header(doc)
-    if header:
-        return f"{header}\n\n{body}".strip() if body else header
-    return body
-
-
-def post_plaintext(doc: CapturedDoc) -> str:
-    """Whole post body as plain text."""
-    return html_to_text(post_caption_html(doc))
